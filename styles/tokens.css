@@ -1,0 +1,40 @@
+/* Design tokens. A silicone craft mat in sage, one squishy-pink accent.
+   Light values on :root; dark values redefine the same tokens. */
+:root {
+  --bg: #e7ece9;
+  --mat: #dde6e1;
+  --grid: rgba(34, 72, 60, .085);
+  --panel: #f7f9f8;
+  --ink: #1b2824;
+  --muted: #5a6a64;
+  --line: #d0dbd5;
+  --chip: #edf2ef;
+  --chip-hover: #e4ebe7;
+  --chip-on: #1b2824;
+  --chip-on-ink: #f7f9f8;
+  --accent: #cf3c71;
+  --accent-soft: rgba(207, 60, 113, .12);
+
+  --f-display: "Bagel Fat One", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --f-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* motion: fast ease-out for things that answer a tap */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --t-press: .16s;
+  --t-move: .26s;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101816; --mat: #15201d; --grid: rgba(160, 210, 195, .06); --panel: #18221f;
+    --ink: #e6eeea; --muted: #90a39c; --line: #26332f; --chip: #1f2b28; --chip-hover: #25332f;
+    --chip-on: #e6eeea; --chip-on-ink: #15201d; --accent: #f06b9a; --accent-soft: rgba(240, 107, 154, .16);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101816; --mat: #15201d; --grid: rgba(160, 210, 195, .06); --panel: #18221f;
+  --ink: #e6eeea; --muted: #90a39c; --line: #26332f; --chip: #1f2b28; --chip-hover: #25332f;
+  --chip-on: #e6eeea; --chip-on-ink: #15201d; --accent: #f06b9a; --accent-soft: rgba(240, 107, 154, .16);
+  color-scheme: dark;
+}

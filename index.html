@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Squish Lab</title>
+  <meta name="description" content="A squishy simulator with live-synthesized crunch, squelch and squeak sounds, multi-touch, and two-hand camera squeezing.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <div class="app">
+    <section class="stage">
+      <canvas id="stage-canvas" tabindex="0"
+        aria-label="Squishy. Press and hold to squish, drag to knead, use two fingers to squeeze from both sides. Space bar also squishes."></canvas>
+
+      <div class="hud">
+        <div>
+          <div class="wordmark" id="wordmark">Squish Lab</div>
+          <div class="subtitle" id="subtitle"></div>
+        </div>
+        <div class="meters">
+          <div>Press<b id="meter-press">0%</b></div>
+          <div>Cracks/s<b id="meter-crunch">0</b></div>
+        </div>
+      </div>
+
+      <div class="hint" id="hint"><strong>Press and hold</strong> to squish. Drag to knead, or use two fingers. Sound starts on your first press.</div>
+
+      <div class="camera-preview" id="camera-preview">
+        <video id="camera-video" playsinline muted></video>
+        <canvas id="camera-overlay"></canvas>
+      </div>
+    </section>
+
+    <aside class="rail">
+      <section class="group">
+        <h2 class="label">Squishy <small>shape and body sound</small></h2>
+        <div class="cards" id="squishy-picker"></div>
+      </section>
+
+      <section class="group">
+        <h2 class="label">Filling <small>what's inside</small></h2>
+        <div class="cards" id="filling-picker"></div>
+      </section>
+
+      <section class="group" id="wear-group">
+        <div class="label"><span id="wear-label">Crunch coating</span><button class="btn press" id="wear-refresh" type="button">Fresh coat</button></div>
+        <div class="meter"><i id="wear-bar"></i></div>
+        <p class="note" id="wear-note"></p>
+      </section>
+
+      <section class="group">
+        <h2 class="label">Hands-free</h2>
+        <button class="btn primary press" id="camera-button" type="button">Squish with camera</button>
+        <div class="status" id="camera-status" hidden></div>
+        <div class="hands" id="hands" hidden>
+          <div class="hand" id="hand-left" data-seen="false"><b>Left hand <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
+          <div class="hand" id="hand-right" data-seen="false"><b>Right hand <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
+        </div>
+        <p class="note">Close a hand into a fist to squeeze. Use both hands to press from two sides. Video stays on your device.</p>
+      </section>
+
+      <section class="group">
+        <h2 class="label">Look</h2>
+        <div class="seg" id="look"><span class="pill"></span>
+          <button type="button" data-v="real">Realistic 3D</button>
+          <button type="button" data-v="toon">Cartoon</button>
+        </div>
+        <div class="row"><label for="face-toggle">Cute face</label><button class="toggle" id="face-toggle" type="button" aria-label="Cute face"></button></div>
+      </section>
+
+      <section class="group">
+        <h2 class="label">Color</h2>
+        <div class="swatches" id="swatches">
+          <label class="picker" title="Custom color"><input type="color" id="custom-color" aria-label="Custom color"></label>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="label">Sound</h2>
+        <div class="row"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="1" step="0.01"></div>
+        <div class="row"><label for="clicks-toggle">Soft clicks on controls</label><button class="toggle" id="clicks-toggle" type="button" aria-label="Soft clicks on controls"></button></div>
+        <div class="row" id="haptics-row"><label for="haptics-toggle">Vibrate on crunch</label><button class="toggle" id="haptics-toggle" type="button" aria-label="Vibrate on crunch"></button></div>
+        <p class="note">Headphones help. Every sound is generated live from press speed and depth, then shaped by the squishy's body, so no two squishes sound the same.</p>
+      </section>
+    </aside>
+  </div>
+</body>
+</html>

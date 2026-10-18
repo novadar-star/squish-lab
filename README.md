@@ -1,0 +1,101 @@
+# Squish Lab
+
+A squishy simulator where the sound is the point. Press, knead, or squeeze with your hands on camera, and every crackle, squelch, squeak and pop is synthesized live from how hard and how fast you press.
+
+- **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
+- **6 fillings**, each a different sound recipe: wax coat, floam, sugar scrub, vaseline, jelly, butter slime
+- Any squishy works with any filling. The filling makes the core sound; the body re-voices it and adds its own layer (glaze shatter, crust crackle, squeaks, heartbeat, foam sighing back in)
+- **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides
+- **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device)
+- Crunch coats and glazes wear down as you squeeze, like the real thing
+- Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
+
+No framework, no build step, no dependencies. Plain ES modules and the Web Audio API.
+
+## Run it
+
+```bash
+npm run dev      # serves the folder at http://localhost:5173
+npm test         # unit tests for shapes, physics and config (Node 21+)
+```
+
+Any static server works (`python3 -m http.server`, VS Code Live Server, etc.). Opening `index.html` straight from disk won't work because browsers block ES modules on `file://`.
+
+The camera needs a secure origin: `localhost` or `https`. Deploying to Vercel or GitHub Pages works as-is; there is nothing to build.
+
+## How it works
+
+```
+input (pointer, keyboard, hands)
+        │  press / move / release (one contact per finger or hand)
+        ▼
+core/squishy.js ── physics: springy outline + squash spring, 120 Hz fixed step
+        │  emits 'press' / 'release'; exposes contacts, depth, wear
+        ├──────────────────────────────┐
+        ▼                              ▼
+audio/driver.js                   render/renderer.js
+  squeeze "work" ─► grains,          layered canvas drawing
+  bubbles, squelch, body voices      (shape, surface art, dents, highlights)
+        │
+        ▼
+audio/engine.js ── Web Audio graph: sources → body resonance → body tone → master
+```
+
+**Why the crunch sounds right:** every contact's squeeze work (press speed, release speed, drag speed × depth) fills an accumulator. Each time it crosses 1, a cluster of 1–9 bandpassed noise grains fires, a few milliseconds each, decaying in a burst. Faster, harder squeezing fills it faster, so crunch density follows your hand the way a real crunch coat does.
+
+**Why each squishy sounds different:** all sound passes through the squishy's body: a resonant peak and a tone cutoff (the butter block is muffled, the dice cube is bright and hollow). Bodies also add a signature voice and, optionally, a surface crunch of their own that wears independently of the filling.
+
+## Project layout
+
+```
+index.html              page shell
+styles/
+  tokens.css            colors, type, motion tokens (light + dark)
+  layout.css            stage + rail layout, mobile stacking
+  components.css        cards, toggles, segmented control, meters
+src/
+  main.js               wiring: creates everything, binds UI, runs the frame loop
+  config/
+    squishies.js        bodies: shape, motion, body sound   ← add squishies here
+    fillings.js         fillings: sound recipe + feel       ← add fillings here
+    palette.js          swatches and fixed colors
+  core/
+    math.js             small helpers
+    shape.js            shape definitions → radius-per-angle tables
+    squishy.js          physics and contacts (no DOM, unit-tested)
+    settings.js         load/save preferences
+  audio/
+    engine.js           Web Audio graph and primitives (grain, burst, tone)
+    voices.js           named sounds (crack, bubble, knock, chirp, heartbeat)
+    driver.js           per-frame mapping from squeezing to sound
+  render/
+    renderer.js         layer order and canvas sizing
+    frame.js            per-draw context and deformation helpers
+    effects.js          shared layers (body, dents, face, highlights, cracks)
+    decorations.js      per-squishy surface art
+    textures.js         pre-generated surface details
+    color.js            color shading helpers
+    thumbnail.js        picker card previews
+  input/
+    pointer.js          mouse, touch, pen, Space key
+    handTracker.js      two-hand camera tracking
+  ui/
+    pickers.js          squishy, filling and color pickers
+    controls.js         toggle, segmented control, slider bindings
+    panels.js           wear meter, camera status, hand meters
+    hud.js              wordmark, live meters, hint
+    haptics.js          vibration
+tests/                  node:test unit tests
+```
+
+## Adding a squishy
+
+1. Add an entry to `src/config/squishies.js`: name, default color, `shape`, how it recovers (`rise`), and its body sound (`snd`). The comment at the top of the file explains each field.
+2. For custom surface art, add a drawer to `src/render/decorations.js` and set `deco` to its name.
+3. Run `npm test`. The config tests check that the new entry has everything the physics, renderer and audio need.
+
+Adding a filling works the same way in `src/config/fillings.js`.
+
+## Credits
+
+Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (loaded from jsDelivr on first use of camera mode). Fonts: Bagel Fat One and Figtree from Google Fonts.

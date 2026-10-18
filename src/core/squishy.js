@@ -1,0 +1,183 @@
+import { TAU, rnd } from './math.js';
+import { makeShape, radiusAt, SHAPE_RES } from './shape.js';
+
+const SPRING_SMOOTHING = 1800; // neighbor coupling along the outline
+const DENT_FALLOFF = 0.5;      // how wide a press spreads, as a fraction of R
+const DENT_DEPTH = 0.24;       // how far the rim pulls in near a press
+const BULGE = 0.05;            // how far the rest of the rim pushes out
+
+/**
+ * The squishy's physical state: a ring of springy outline points, a global squash spring,
+ * and any number of simultaneous contacts (fingers, hands, the keyboard, previews).
+ *
+ * Units are pixels; `R` is the rest radius and is set by the renderer on resize.
+ * Emits 'press' and 'release' with the contact so audio and UI can react.
+ */
+export class Squishy {
+  constructor(type, filling) {
+    const n = SHAPE_RES;
+    this.n = n;
+    this.offsets = new Float32Array(n);   // radial offset of each outline point
+    this.velocity = new Float32Array(n);
+    this.targets = new Float32Array(n);
+    this.R = 100;
+    this.contacts = new Map();
+    this.totalDepth = 0;
+    this.squash = 0;
+    this.squashVel = 0;
+    this.center = { x: 0, y: 0 };         // drift toward where it's pressed (kneading)
+    this.centerVel = { x: 0, y: 0 };
+    this.active = null;                   // the contact doing the most work right now
+    this.wear = { coat: 1, skin: 1 };     // filling coat and body surface (glaze/crust), 1 = fresh
+    this.cracks = [];
+    this.listeners = { press: [], release: [] };
+    this.setType(type);
+    this.setFilling(filling);
+  }
+
+  on(event, fn) { this.listeners[event].push(fn); }
+  emit(event, payload) { for (const fn of this.listeners[event]) fn(payload); }
+
+  setType(type) {
+    this.type = type;
+    this.shape = makeShape(type.shape, this.n);
+    this.wear.skin = 1;
+    this.cracks = [];
+  }
+
+  setFilling(filling) {
+    this.filling = filling;
+    this.wear.coat = 1;
+    this.cracks = [];
+  }
+
+  refreshSurface() {
+    this.wear.coat = 1;
+    this.wear.skin = 1;
+    this.cracks = [];
+  }
+
+  jiggle(amount) {
+    for (let i = 0; i < this.n; i++) this.velocity[i] += rnd(-amount, amount);
+  }
+
+  /** Keeps a point inside the body so presses always land on the squishy. */
+  clampToBody(x, y) {
+    const len = Math.hypot(x, y);
+    const max = this.R * radiusAt(this.shape, Math.atan2(y, x)) * 0.88;
+    return len > max ? [(x * max) / len, (y * max) / len] : [x, y];
+  }
+
+  // ---- contacts ----
+
+  press(id, x, y, pressure = 1, now = performance.now()) {
+    [x, y] = this.clampToBody(x, y);
+    const c = this.contacts.get(id) || { id, depth: 0, prev: 0, speed: 0, work: 0 };
+    Object.assign(c, { x, y, pressure, held: true, last: { x, y, t: now } });
+    this.contacts.set(id, c);
+    this.active = c;
+    this.emit('press', c);
+  }
+
+  move(id, x, y, pressure = null, now = performance.now()) {
+    const c = this.contacts.get(id);
+    if (!c || !c.held) return;
+    [x, y] = this.clampToBody(x, y);
+    const dt = Math.max(1, now - c.last.t) / 1000;
+    c.speed = c.speed * 0.6 + (Math.hypot(x - c.last.x, y - c.last.y) / dt) * 0.4;
+    c.last = { x, y, t: now };
+    c.x = x;
+    c.y = y;
+    if (pressure != null) c.pressure = pressure;
+  }
+
+  release(id) {
+    const c = this.contacts.get(id);
+    if (!c || !c.held) return;
+    c.held = false;
+    this.emit('release', c);
+  }
+
+  isHeld(id) { return !!this.contacts.get(id)?.held; }
+
+  get anyHeld() {
+    for (const c of this.contacts.values()) if (c.held) return true;
+    return false;
+  }
+
+  // ---- simulation ----
+
+  step(dt) {
+    const f = this.filling, t = this.type;
+    let total = 0, wx = 0, wy = 0;
+    for (const [id, c] of this.contacts) {
+      const target = c.held ? c.pressure : 0;
+      const rate = c.held ? f.give : t.rise;
+      c.depth += (target - c.depth) * Math.min(1, dt * rate);
+      if (!c.held) c.speed *= Math.max(0, 1 - dt * 10);
+      total += c.depth;
+      wx += c.x * c.depth;
+      wy += c.y * c.depth;
+      if (!c.held && c.depth < 0.003) this.contacts.delete(id);
+    }
+    this.totalDepth = total;
+
+    const K = f.k * t.k;
+    const C = 2 * Math.sqrt(K) * Math.min(1.2, f.z * t.z);
+
+    // whole-body squash (this spring is what makes it bounce after release)
+    const squashTarget = Math.min(1.25, total) * f.spread;
+    this.squashVel += (K * (squashTarget - this.squash) - C * this.squashVel) * dt;
+    this.squash += this.squashVel * dt;
+
+    // body drifts slightly toward where it's being pressed
+    for (const [axis, w] of [['x', wx], ['y', wy]]) {
+      this.centerVel[axis] += (K * 0.6 * (w * 0.07 - this.center[axis]) - C * 0.8 * this.centerVel[axis]) * dt;
+      this.center[axis] += this.centerVel[axis] * dt;
+    }
+
+    // outline: rim pulls in near each press and bulges everywhere else
+    const R = this.R, falloff = (R * DENT_FALLOFF) ** 2;
+    for (let i = 0; i < this.n; i++) {
+      const a = (i / this.n) * TAU;
+      const qx = Math.cos(a) * R * this.shape[i], qy = Math.sin(a) * R * this.shape[i];
+      let target = 0;
+      for (const c of this.contacts.values()) {
+        if (c.depth < 0.004) continue;
+        const w = Math.exp(-((qx - c.x) ** 2 + (qy - c.y) ** 2) / falloff);
+        target += c.depth * R * (-w * DENT_DEPTH * f.soft + (1 - w) * BULGE);
+      }
+      this.targets[i] = target;
+    }
+    const { offsets: o, velocity: v } = this;
+    for (let i = 0; i < this.n; i++) {
+      const lap = o[(i + this.n - 1) % this.n] + o[(i + 1) % this.n] - 2 * o[i];
+      v[i] += (K * (this.targets[i] - o[i]) - C * v[i] + SPRING_SMOOTHING * lap) * dt;
+    }
+    for (let i = 0; i < this.n; i++) o[i] += v[i] * dt;
+  }
+
+  /** Adds a small branching crack near the most active contact (wax coat). */
+  addCrack() {
+    const c = this.active || { x: 0, y: 0 };
+    let x = (c.x + rnd(-0.25, 0.25) * this.R) / this.R;
+    let y = (c.y + rnd(-0.25, 0.25) * this.R) / this.R;
+    const len = Math.hypot(x, y), max = radiusAt(this.shape, Math.atan2(y, x)) * 0.9;
+    if (len > max) { x *= max / len; y *= max / len; }
+    const segs = [[x, y]];
+    let a = Math.random() * TAU;
+    const count = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < count; i++) {
+      a += rnd(-0.9, 0.9);
+      x += Math.cos(a) * rnd(0.04, 0.11);
+      y += Math.sin(a) * rnd(0.04, 0.11);
+      segs.push([x, y]);
+    }
+    this.cracks.push({ segs, life: 1 });
+    if (this.cracks.length > 170) this.cracks.shift();
+  }
+
+  fadeCracks(dt) {
+    for (const c of this.cracks) c.life = Math.max(0.38, c.life - dt * 0.5);
+  }
+}

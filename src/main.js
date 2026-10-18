@@ -1,0 +1,171 @@
+import { SQUISHIES } from './config/squishies.js';
+import { FILLINGS } from './config/fillings.js';
+import { SWATCHES } from './config/palette.js';
+import { rnd, TAU } from './core/math.js';
+import { Squishy } from './core/squishy.js';
+import { loadSettings, saveSettings } from './core/settings.js';
+import { AudioEngine } from './audio/engine.js';
+import { SoundDriver } from './audio/driver.js';
+import { Renderer } from './render/renderer.js';
+import { bindPointerInput } from './input/pointer.js';
+import { HandTracker } from './input/handTracker.js';
+import { buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
+import { bindToggle, bindSegmented, bindRange } from './ui/controls.js';
+import { Hud } from './ui/hud.js';
+import { wearSource, renderWearPanel, renderCameraStatus, renderHands } from './ui/panels.js';
+import { buzz, hapticsSupported } from './ui/haptics.js';
+
+const $ = (id) => document.getElementById(id);
+const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
+
+// ---- state ----
+const settings = loadSettings();
+const persist = () => saveSettings(settings);
+const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
+const audio = new AudioEngine();
+audio.setVolume(settings.volume);
+audio.setBodyTone(squishy.type.snd);
+const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
+const renderer = new Renderer($('stage-canvas'));
+const hud = new Hud({
+  wordmark: $('wordmark'), subtitle: $('subtitle'), press: $('meter-press'), crunch: $('meter-crunch'),
+  hint: $('hint'), wearBar: $('wear-bar'),
+});
+const wearEls = { group: $('wear-group'), label: $('wear-label'), action: $('wear-refresh'), note: $('wear-note') };
+
+let started = false;
+function startAudio() {
+  audio.ensure();
+  if (!started) { started = true; hud.dismissHint(); }
+}
+const uiClick = (high) => { if (settings.uiClicks) audio.click(high); };
+
+/** A short automatic squish so a new choice is heard right away. */
+function preview(ms, pressure) {
+  const a = rnd(0, TAU), r = rnd(0, 0.35) * squishy.R;
+  squishy.press('preview', Math.cos(a) * r, Math.sin(a) * r, pressure);
+  setTimeout(() => squishy.release('preview'), ms);
+}
+
+function syncLabels() {
+  hud.setSubtitle(`${squishy.type.name}, ${squishy.filling.name.toLowerCase()}`);
+  renderWearPanel(wearEls, wearSource(squishy.type, squishy.filling));
+  $('face-toggle').disabled = !squishy.type.face;
+}
+
+// ---- pickers ----
+const typeList = $('squishy-picker'), fillingList = $('filling-picker'), swatchList = $('swatches');
+
+function setColor(color) {
+  settings.color = color;
+  $('custom-color').value = color;
+  markSelected(swatchList, color);
+  persist();
+}
+
+buildSquishyPicker(typeList, SQUISHIES, (key) => {
+  startAudio();
+  settings.type = key;
+  squishy.setType(SQUISHIES[key]);
+  squishy.jiggle(200);
+  audio.setBodyTone(squishy.type.snd);
+  setColor(squishy.type.color);
+  markSelected(typeList, key);
+  syncLabels();
+  persist();
+  preview(260, 0.75);
+});
+
+buildFillingPicker(fillingList, FILLINGS, (key) => {
+  startAudio();
+  settings.filling = key;
+  squishy.setFilling(FILLINGS[key]);
+  sound.reset();
+  markSelected(fillingList, key);
+  syncLabels();
+  persist();
+  preview(380, 0.85);
+});
+
+buildSwatches(swatchList, SWATCHES, $('custom-color'), (color, clicked) => {
+  setColor(color);
+  if (clicked) uiClick(true);
+});
+
+// ---- look & sound controls ----
+bindSegmented($('look'), settings.look, (v) => { settings.look = v; uiClick(); persist(); });
+bindToggle($('face-toggle'), settings.face, (on) => { settings.face = on; uiClick(on); persist(); });
+bindToggle($('clicks-toggle'), settings.uiClicks, (on) => { settings.uiClicks = on; if (on) uiClick(true); persist(); });
+bindToggle($('haptics-toggle'), settings.haptics, (on) => { settings.haptics = on; uiClick(on); persist(); });
+$('haptics-row').hidden = !hapticsSupported;
+bindRange($('volume'), settings.volume, (v) => { settings.volume = v; audio.setVolume(v); persist(); });
+$('wear-refresh').addEventListener('click', () => { squishy.refreshSurface(); squishy.jiggle(120); uiClick(true); });
+
+// ---- input ----
+bindPointerInput(renderer.canvas, squishy, (x, y) => renderer.toLocal(x, y), startAudio);
+
+const handEls = { Left: $('hand-left'), Right: $('hand-right') };
+const tracker = new HandTracker({
+  video: $('camera-video'),
+  overlay: $('camera-overlay'),
+  squishy,
+  viewport: () => ({ width: renderer.width, height: renderer.height }),
+  onStatus: (msg, isError) => renderCameraStatus($('camera-status'), msg, isError),
+  onHands: (hands) => renderHands(handEls, hands),
+});
+$('camera-button').addEventListener('click', async () => {
+  const button = $('camera-button');
+  uiClick(true);
+  startAudio();
+  if (tracker.active) {
+    tracker.stop();
+    $('camera-preview').classList.remove('open');
+    $('hands').hidden = true;
+    button.textContent = 'Squish with camera';
+    renderCameraStatus($('camera-status'), '');
+    return;
+  }
+  button.disabled = true;
+  $('camera-preview').classList.add('open');
+  const ok = await tracker.start();
+  button.disabled = false;
+  if (!ok) { $('camera-preview').classList.remove('open'); return; }
+  $('hands').hidden = false;
+  button.textContent = 'Stop camera';
+});
+
+// ---- loop ----
+let accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  squishy.R = renderer.radius;
+  const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
+  for (let i = 0; i < steps; i++) squishy.step(dt / steps);
+  if (dt > 0) sound.update(dt);
+  squishy.fadeCracks(dt);
+
+  const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color };
+  renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
+
+  const source = wearSource(squishy.type, squishy.filling);
+  hud.squish(squishy.squash);
+  hud.update(now, {
+    pressure: squishy.totalDepth,
+    crunchRate: sound.crunchRate(now),
+    wear: source?.kind === 'skin' ? squishy.wear.skin : squishy.wear.coat,
+  });
+  requestAnimationFrame(frame);
+}
+
+// ---- boot ----
+markSelected(typeList, settings.type);
+markSelected(fillingList, settings.filling);
+setColor(settings.color);
+syncLabels();
+requestAnimationFrame(frame);

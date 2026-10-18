@@ -1,0 +1,41 @@
+import { clamp } from '../core/math.js';
+
+/**
+ * Mouse, touch and pen input. Every pointer becomes its own contact, so two
+ * fingers squeeze from two sides. The Space key squishes for keyboard users.
+ *
+ * @param canvas     the stage canvas
+ * @param squishy    core/squishy.js instance
+ * @param toLocal    (clientX, clientY) => [x, y] in squishy space
+ * @param beforePress  called first on every press (start audio inside the gesture)
+ */
+export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {}) {
+  const id = (e) => 'pointer' + e.pointerId;
+  const pressure = (e) => (e.pointerType === 'pen' && e.pressure ? clamp(e.pressure * 1.4, 0.2, 1) : 1);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    beforePress();
+    canvas.setPointerCapture(e.pointerId);
+    squishy.press(id(e), ...toLocal(e.clientX, e.clientY), pressure(e));
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    squishy.move(id(e), ...toLocal(e.clientX, e.clientY), e.pointerType === 'pen' ? pressure(e) : null);
+  });
+  const end = (e) => squishy.release(id(e));
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Space squishes only when focus isn't on a control (so it doesn't hijack buttons)
+  const forStage = (e) => e.code === 'Space' && (e.target === document.body || e.target === canvas);
+  window.addEventListener('keydown', (e) => {
+    if (!forStage(e)) return;
+    e.preventDefault();
+    if (squishy.isHeld('key')) return;
+    beforePress();
+    const spread = squishy.R * 0.3;
+    squishy.press('key', (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, 1);
+  });
+  window.addEventListener('keyup', (e) => { if (forStage(e)) squishy.release('key'); });
+}

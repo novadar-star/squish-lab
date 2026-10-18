@@ -1,0 +1,29 @@
+import { SQUISHIES, DEFAULT_SQUISHY } from '../config/squishies.js';
+import { FILLINGS, DEFAULT_FILLING } from '../config/fillings.js';
+
+const STORAGE_KEY = 'squishlab:v3';
+
+export const DEFAULTS = {
+  type: DEFAULT_SQUISHY,
+  filling: DEFAULT_FILLING,
+  look: 'real',          // 'real' | 'toon'
+  color: SQUISHIES[DEFAULT_SQUISHY].color,
+  face: false,
+  volume: 0.8,
+  haptics: true,
+  uiClicks: true,
+};
+
+/** Reads saved settings, falling back to defaults for anything missing or invalid. */
+export function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* storage blocked */ }
+  const s = { ...DEFAULTS, ...saved };
+  if (!SQUISHIES[s.type]) s.type = DEFAULTS.type;
+  if (!FILLINGS[s.filling]) s.filling = DEFAULTS.filling;
+  return s;
+}
+
+export function saveSettings(settings) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* storage blocked */ }
+}
