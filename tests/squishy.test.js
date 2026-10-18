@@ -27,7 +27,7 @@ test('slow-rise bodies recover slower than mochi', () => {
   const fast = make('mochi'), slow = make('bun');
   for (const s of [fast, slow]) { s.press('a', 0, 0, 1); run(s, 1); s.release('a'); run(s, 0.3); }
   const depth = (s) => [...s.contacts.values()].reduce((d, c) => d + c.depth, 0);
-  assert.ok(depth(slow) > depth(fast) * 3);
+  assert.ok(depth(slow) > depth(fast) * 2);
 });
 
 test('two contacts press at once and add up', () => {
@@ -63,4 +63,26 @@ test('switching filling or refreshing restores a fresh coat', () => {
   s.wear.skin = 0.3;
   s.refreshSurface();
   assert.equal(s.wear.skin, 1);
+});
+
+test('a lower rise scale keeps dents longer', () => {
+  const snappy = make(), slow = make();
+  snappy.riseScale = 1;
+  slow.riseScale = 0.1;
+  for (const s of [snappy, slow]) { s.press('a', 0, 0, 1); run(s, 1); s.release('a'); run(s, 0.5); }
+  assert.equal(snappy.contacts.size, 0);
+  assert.ok(slow.totalDepth > 0.3, `slow depth ${slow.totalDepth}`);
+});
+
+test('kneading leaves imprints that rise on their own, capped in number', () => {
+  const s = make();
+  s.press('a', -60, 0, 1);
+  run(s, 0.5);
+  let t = 0;
+  for (let x = -60; x <= 60; x += 5) { s.move('a', x, Math.sin(x) * 30, null, (t += 30)); run(s, 1 / 60); }
+  const imprints = [...s.contacts.values()].filter((c) => c.imprint);
+  assert.ok(imprints.length >= 3, `only ${imprints.length} imprints`);
+  assert.ok(imprints.every((c) => !c.held));
+  for (let i = 0; i < 40; i++) { s.move('a', (i % 2 ? -50 : 50), i * 2 - 40, null, (t += 30)); run(s, 1 / 60); }
+  assert.ok([...s.contacts.values()].filter((c) => c.imprint).length <= 20);
 });

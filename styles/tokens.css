@@ -1,9 +1,12 @@
-/* Design tokens. A silicone craft mat in sage, one squishy-pink accent.
+/* Design tokens. A seamless photo-sweep backdrop (the paper squishy ASMR videos are shot on),
+   a quiet sage rail, one squishy-pink accent.
    Light values on :root; dark values redefine the same tokens. */
 :root {
   --bg: #e7ece9;
-  --mat: #dde6e1;
-  --grid: rgba(34, 72, 60, .085);
+  --mat: #e3e6e4;                         /* backdrop paper before the squishy's tint */
+  --sweep-light: rgba(255, 255, 255, .62);  /* spotlight falling on the paper */
+  --sweep-floor: rgba(38, 34, 48, .13);     /* where the paper curves into the floor */
+  --grain: .07;
   --panel: #f7f9f8;
   --ink: #1b2824;
   --muted: #5a6a64;
@@ -26,15 +29,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #101816; --mat: #15201d; --grid: rgba(160, 210, 195, .06); --panel: #18221f;
-    --ink: #e6eeea; --muted: #90a39c; --line: #26332f; --chip: #1f2b28; --chip-hover: #25332f;
+    --bg: #101816; --mat: #17191a; --sweep-light: rgba(255, 255, 255, .07); --sweep-floor: rgba(0, 0, 0, .38); --grain: .1;
+    --panel: #18221f; --ink: #e6eeea; --muted: #90a39c; --line: #26332f; --chip: #1f2b28; --chip-hover: #25332f;
     --chip-on: #e6eeea; --chip-on-ink: #15201d; --accent: #f06b9a; --accent-soft: rgba(240, 107, 154, .16);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #101816; --mat: #15201d; --grid: rgba(160, 210, 195, .06); --panel: #18221f;
-  --ink: #e6eeea; --muted: #90a39c; --line: #26332f; --chip: #1f2b28; --chip-hover: #25332f;
+  --bg: #101816; --mat: #17191a; --sweep-light: rgba(255, 255, 255, .07); --sweep-floor: rgba(0, 0, 0, .38); --grain: .1;
+  --panel: #18221f; --ink: #e6eeea; --muted: #90a39c; --line: #26332f; --chip: #1f2b28; --chip-hover: #25332f;
   --chip-on: #e6eeea; --chip-on-ink: #15201d; --accent: #f06b9a; --accent-soft: rgba(240, 107, 154, .16);
   color-scheme: dark;
 }

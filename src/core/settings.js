@@ -9,6 +9,7 @@ export const DEFAULTS = {
   look: 'real',          // 'real' | 'toon'
   color: SQUISHIES[DEFAULT_SQUISHY].color,
   face: false,
+  slowRise: 0.55,        // 0 = snappy, 1 = very slow (see riseScaleFor)
   volume: 0.8,
   haptics: true,
   uiClicks: true,
@@ -22,6 +23,11 @@ export function loadSettings() {
   if (!SQUISHIES[s.type]) s.type = DEFAULTS.type;
   if (!FILLINGS[s.filling]) s.filling = DEFAULTS.filling;
   return s;
+}
+
+/** Maps the slow-rise slider (0..1) to a multiplier on each body's rise speed: 1× down to 0.06×. */
+export function riseScaleFor(slowRise) {
+  return 0.06 ** Math.min(1, Math.max(0, slowRise));
 }
 
 export function saveSettings(settings) {

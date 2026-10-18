@@ -8,6 +8,7 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides
 - **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device)
 - Crunch coats and glazes wear down as you squeeze, like the real thing
+- **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents, with foam pores and creases showing inside each one
 - Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
 
 No framework, no build step, no dependencies. Plain ES modules and the Web Audio API.

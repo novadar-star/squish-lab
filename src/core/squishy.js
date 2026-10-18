@@ -5,6 +5,8 @@ const SPRING_SMOOTHING = 1800; // neighbor coupling along the outline
 const DENT_FALLOFF = 0.5;      // how wide a press spreads, as a fraction of R
 const DENT_DEPTH = 0.24;       // how far the rim pulls in near a press
 const BULGE = 0.05;            // how far the rest of the rim pushes out
+const TRAIL_SPACING = 0.18;    // kneading leaves a dent every this many R of travel
+const MAX_IMPRINTS = 20;       // lingering dents kept at once
 
 /**
  * The squishy's physical state: a ring of springy outline points, a global squash spring,
@@ -21,6 +23,8 @@ export class Squishy {
     this.velocity = new Float32Array(n);
     this.targets = new Float32Array(n);
     this.R = 100;
+    this.riseScale = 0.25;                // multiplies each body's rise speed (lower = slower, like memory foam)
+    this.imprintCount = 0;
     this.contacts = new Map();
     this.totalDepth = 0;
     this.squash = 0;
@@ -72,8 +76,8 @@ export class Squishy {
 
   press(id, x, y, pressure = 1, now = performance.now()) {
     [x, y] = this.clampToBody(x, y);
-    const c = this.contacts.get(id) || { id, depth: 0, prev: 0, speed: 0, work: 0 };
-    Object.assign(c, { x, y, pressure, held: true, last: { x, y, t: now } });
+    const c = this.contacts.get(id) || { id, depth: 0, prev: 0, speed: 0, work: 0, seed: Math.random() };
+    Object.assign(c, { x, y, pressure, held: true, last: { x, y, t: now }, trailFrom: { x, y } });
     this.contacts.set(id, c);
     this.active = c;
     this.emit('press', c);
@@ -89,6 +93,19 @@ export class Squishy {
     c.x = x;
     c.y = y;
     if (pressure != null) c.pressure = pressure;
+    // kneading leaves dents behind that rise on their own
+    if (c.depth > 0.25 && Math.hypot(x - c.trailFrom.x, y - c.trailFrom.y) > this.R * TRAIL_SPACING) {
+      this.#leaveImprint(c.trailFrom.x, c.trailFrom.y, c.depth * 0.8);
+      c.trailFrom = { x, y };
+    }
+  }
+
+  /** A released dent with no finger in it: it only rises. Oldest ones are dropped past the cap. */
+  #leaveImprint(x, y, depth) {
+    const id = `imprint${++this.imprintCount}`;
+    this.contacts.set(id, { id, x, y, depth, prev: depth, speed: 0, work: 0, pressure: 0, held: false, imprint: true, seed: Math.random() });
+    const imprints = [...this.contacts.values()].filter((c) => c.imprint);
+    for (const old of imprints.slice(0, Math.max(0, imprints.length - MAX_IMPRINTS))) this.contacts.delete(old.id);
   }
 
   release(id) {
@@ -112,7 +129,7 @@ export class Squishy {
     let total = 0, wx = 0, wy = 0;
     for (const [id, c] of this.contacts) {
       const target = c.held ? c.pressure : 0;
-      const rate = c.held ? f.give : t.rise;
+      const rate = c.held ? f.give : t.rise * this.riseScale;
       c.depth += (target - c.depth) * Math.min(1, dt * rate);
       if (!c.held) c.speed *= Math.max(0, 1 - dt * 10);
       total += c.depth;
@@ -174,10 +191,10 @@ export class Squishy {
       segs.push([x, y]);
     }
     this.cracks.push({ segs, life: 1 });
-    if (this.cracks.length > 170) this.cracks.shift();
+    if (this.cracks.length > 90) this.cracks.shift();
   }
 
   fadeCracks(dt) {
-    for (const c of this.cracks) c.life = Math.max(0.38, c.life - dt * 0.5);
+    for (const c of this.cracks) c.life = Math.max(0.28, c.life - dt * 0.5);
   }
 }

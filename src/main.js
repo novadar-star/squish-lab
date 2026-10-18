@@ -3,7 +3,7 @@ import { FILLINGS } from './config/fillings.js';
 import { SWATCHES } from './config/palette.js';
 import { rnd, TAU } from './core/math.js';
 import { Squishy } from './core/squishy.js';
-import { loadSettings, saveSettings } from './core/settings.js';
+import { loadSettings, saveSettings, riseScaleFor } from './core/settings.js';
 import { AudioEngine } from './audio/engine.js';
 import { SoundDriver } from './audio/driver.js';
 import { Renderer } from './render/renderer.js';
@@ -22,6 +22,7 @@ const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame r
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
 const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
+squishy.riseScale = riseScaleFor(settings.slowRise);
 const audio = new AudioEngine();
 audio.setVolume(settings.volume);
 audio.setBodyTone(squishy.type.snd);
@@ -56,8 +57,10 @@ function syncLabels() {
 // ---- pickers ----
 const typeList = $('squishy-picker'), fillingList = $('filling-picker'), swatchList = $('swatches');
 
+const stage = document.querySelector('.stage');
 function setColor(color) {
   settings.color = color;
+  stage.style.setProperty('--tint', color); // the backdrop picks up a hint of the squishy's color
   $('custom-color').value = color;
   markSelected(swatchList, color);
   persist();
@@ -98,6 +101,7 @@ bindToggle($('face-toggle'), settings.face, (on) => { settings.face = on; uiClic
 bindToggle($('clicks-toggle'), settings.uiClicks, (on) => { settings.uiClicks = on; if (on) uiClick(true); persist(); });
 bindToggle($('haptics-toggle'), settings.haptics, (on) => { settings.haptics = on; uiClick(on); persist(); });
 $('haptics-row').hidden = !hapticsSupported;
+bindRange($('slow-rise'), settings.slowRise, (v) => { settings.slowRise = v; squishy.riseScale = riseScaleFor(v); persist(); });
 bindRange($('volume'), settings.volume, (v) => { settings.volume = v; audio.setVolume(v); persist(); });
 $('wear-refresh').addEventListener('click', () => { squishy.refreshSurface(); squishy.jiggle(120); uiClick(true); });
 

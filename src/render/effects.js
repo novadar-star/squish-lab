@@ -100,10 +100,10 @@ export function drawCracks(f) {
   for (const c of squishy.cracks) {
     ctx.beginPath();
     c.segs.forEach(([x, y], i) => { const [px, py] = f.at(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
-    ctx.lineWidth = toon ? 2 : 1.6;
-    ctx.strokeStyle = f.col(-30, 0.45 * c.life);
+    ctx.lineWidth = toon ? 1.8 : 1.2;
+    ctx.strokeStyle = f.col(-26, 0.38 * c.life);
     ctx.stroke();
-    if (!toon) { ctx.lineWidth = 0.8; ctx.strokeStyle = `rgba(255,255,255,${0.35 * c.life})`; ctx.stroke(); }
+    if (!toon) { ctx.lineWidth = 0.7; ctx.strokeStyle = `rgba(255,255,255,${0.3 * c.life})`; ctx.stroke(); }
   }
 }
 
@@ -146,9 +146,39 @@ export function drawFace(f) {
   }
 }
 
-/** One finger dent per contact. */
+/**
+ * Foam pore tile: the open-cell texture you only see when a squishy is compressed.
+ * Built once, then used as a pattern inside dents.
+ */
+let poreTile = null;
+function getPoreTile() {
+  if (poreTile) return poreTile;
+  const size = 160, c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * size, y = Math.random() * size, r = 0.4 + Math.random() ** 3 * 1.6;
+    // each pore catches a little light on its lower lip, then a soft shadow above it
+    g.beginPath(); g.arc(x + r * 0.4, y + r * 0.5, r * 0.8, 0, TAU); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill();
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.16})`; g.fill();
+  }
+  poreTile = c;
+  return c;
+}
+
+/**
+ * One dent per contact, including the lingering imprints that kneading leaves.
+ * The deeper the dent, the more foam texture and creasing shows through.
+ */
 export function drawDents(f) {
   const { ctx, C, Rs, toon, filling, scale, squishy } = f;
+  const porous = 1 - 0.75 * filling.gloss;        // glossy fillings hide the foam
+  let pattern = null;
+  if (!toon && porous > 0.2) {
+    pattern = ctx.createPattern(getPoreTile(), 'repeat');
+    // anchor the pores to the squishy so they don't swim as it moves
+    pattern?.setTransform?.(new DOMMatrix().translateSelf(C[0], C[1]).scaleSelf(Math.max(0.6, Rs / 180)));
+  }
   for (const c of squishy.contacts.values()) {
     if (c.depth < 0.01) continue;
     const x = C[0] + c.x * scale, y = C[1] + c.y * scale, d = Math.min(1, c.depth);
@@ -158,14 +188,50 @@ export function drawDents(f) {
       ctx.lineWidth = Math.max(2, Rs * 0.022); ctx.strokeStyle = f.col(-45, 0.55 * d); ctx.lineCap = 'round'; ctx.stroke();
       ctx.beginPath(); ctx.ellipse(x, y + r * 0.12, r * 0.6, r * 0.35, 0, 0, TAU);
       ctx.fillStyle = f.col(-14, 0.35 * d); ctx.fill();
-    } else {
-      const g = ctx.createRadialGradient(x - r * 0.1, y - r * 0.15, 0, x, y, r);
-      g.addColorStop(0, `rgba(0,0,0,${0.24 * d})`);
-      g.addColorStop(0.62, `rgba(0,0,0,${0.07 * d})`);
-      g.addColorStop(0.86, `rgba(255,255,255,${(0.12 + 0.25 * filling.gloss) * d})`);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      drawCreases(ctx, x, y, r, d, c.seed, f.col(-45, 0.45 * d), Math.max(1.5, Rs * 0.012));
+      continue;
+    }
+    const g = ctx.createRadialGradient(x - r * 0.1, y - r * 0.15, 0, x, y, r);
+    g.addColorStop(0, `rgba(0,0,0,${0.24 * d})`);
+    g.addColorStop(0.62, `rgba(0,0,0,${0.07 * d})`);
+    g.addColorStop(0.86, `rgba(255,255,255,${(0.12 + 0.25 * filling.gloss) * d})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+
+    if (pattern) {
+      // pores build up toward the center of the dent, where the foam is squeezed most:
+      // stacked passes over shrinking circles give a soft falloff without touching the body underneath
+      ctx.fillStyle = pattern;
+      for (const ring of [0.8, 0.62, 0.44]) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(x, y, r * ring, 0, TAU); ctx.clip();
+        ctx.globalAlpha = Math.min(1, 0.22 * d * porous);
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        ctx.restore();
+      }
+    }
+    drawCreases(ctx, x, y, r, d, c.seed, `rgba(0,0,0,${0.16 * d})`, Math.max(1, Rs * 0.008), `rgba(255,255,255,${0.22 * d})`);
+  }
+}
+
+/** Short curved wrinkles fanning out from the rim of a dent. */
+function drawCreases(ctx, x, y, r, d, seed = 0.5, stroke, width, highlight) {
+  if (d < 0.2) return;
+  const count = 6;
+  ctx.lineCap = 'round';
+  for (let k = 0; k < count; k++) {
+    const a = seed * TAU + (k / count) * TAU + Math.sin(seed * 40 + k) * 0.25;
+    const len = r * (0.18 + 0.14 * Math.abs(Math.sin(seed * 17 + k * 3)));
+    const r0 = r * 0.62, bend = 0.18 * Math.sign(Math.sin(seed * 9 + k));
+    const x0 = x + Math.cos(a) * r0, y0 = y + Math.sin(a) * r0;
+    const x1 = x + Math.cos(a + bend) * (r0 + len), y1 = y + Math.sin(a + bend) * (r0 + len);
+    const mx = x + Math.cos(a + bend * 0.3) * (r0 + len * 0.55), my = y + Math.sin(a + bend * 0.3) * (r0 + len * 0.55);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1);
+    ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke();
+    if (highlight) {
+      ctx.beginPath(); ctx.moveTo(x0 + width, y0 + width); ctx.quadraticCurveTo(mx + width, my + width, x1 + width, y1 + width);
+      ctx.strokeStyle = highlight; ctx.stroke();
     }
   }
 }

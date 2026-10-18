@@ -32,3 +32,11 @@ test('shade keeps the hue and clamps lightness', () => {
   assert.match(shade('#f7a8c4', 10), new RegExp(`^hsla\\(${h.toFixed(1)},`));
   assert.match(shade('#ffffff', 50), /,97\.0%,1\)$/);
 });
+
+test('slow-rise slider maps to a rise multiplier from 1x down to 0.06x', async () => {
+  const { riseScaleFor } = await import('../src/core/settings.js');
+  assert.equal(riseScaleFor(0), 1);
+  assert.ok(Math.abs(riseScaleFor(1) - 0.06) < 1e-9);
+  assert.ok(riseScaleFor(0.5) < 1 && riseScaleFor(0.5) > 0.06);
+  assert.equal(riseScaleFor(5), riseScaleFor(1)); // clamped
+});

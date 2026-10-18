@@ -14,16 +14,28 @@ h2, p { margin: 0; }
 
 .app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
 
+/* Registered so the tint can crossfade when the squishy's color changes */
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #f7c6d4; }
+
+/* Seamless photo sweep: tinted paper, a soft spotlight behind the squishy,
+   a darker floor where the paper curves away, and fine grain so it reads as paper, not a gradient. */
 .stage {
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background-color: var(--mat);
+  background-color: color-mix(in oklab, var(--tint) 16%, var(--mat));
   background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 28px 28px;
-  background-position: -1px -1px;
+    radial-gradient(ellipse 62% 55% at 50% 44%, var(--sweep-light), transparent 72%),
+    linear-gradient(to bottom, transparent 58%, var(--sweep-floor) 100%);
+  transition: --tint .6s var(--ease-out);
+}
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 .rail {
