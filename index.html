@@ -49,7 +49,6 @@
         <div class="hud-right">
           <div class="meters">
             <div title="Squishes today">Today<b id="meter-squishes">0</b></div>
-            <div>Cracks/s<b id="meter-crunch">0</b></div>
           </div>
           <button class="panel-toggle press" id="panel-toggle" type="button" aria-controls="sheet" aria-expanded="true" aria-label="Hide options (O)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-bar" d="M12.5 4v12" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-fill" d="M12.5 4.3h2.2a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2h-2.2Z" fill="currentColor"/></svg>
@@ -61,10 +60,16 @@
 
       <div class="hint" id="hint"><strong>Hold</strong> to squish. Drag to knead.</div>
 
-      <button class="share press" id="share-button" type="button">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 6.5 10 2.5l4 4M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Share
-      </button>
+      <div class="actions">
+        <button class="pill press" id="shuffle-button" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="7" r="1.4" fill="currentColor"/><circle cx="13" cy="13" r="1.4" fill="currentColor"/><circle cx="10" cy="10" r="1.4" fill="currentColor"/></svg>
+          Shuffle
+        </button>
+        <button class="pill press" id="share-button" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 6.5 10 2.5l4 4M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Share
+        </button>
+      </div>
 
       <div class="camera-preview" id="camera-preview">
         <video id="camera-video" playsinline muted></video>
@@ -88,19 +93,12 @@
         <div class="cards" id="squishy-picker"></div>
       </section>
 
-      <section class="group">
-        <div class="row"><label for="slow-rise">Slow rise</label><input type="range" id="slow-rise" min="0" max="1" step="0.01"></div>
-      </section>
 
       <section class="group">
         <h2 class="label">Filling</h2>
         <div class="cards" id="filling-picker"></div>
       </section>
 
-      <section class="group" id="wear-group">
-        <div class="label"><span id="wear-label">Coating</span><button class="btn press" id="wear-refresh" type="button">Refresh</button></div>
-        <div class="meter"><i id="wear-bar"></i></div>
-      </section>
 
       <section class="group">
         <h2 class="label">Camera</h2>
@@ -121,6 +119,7 @@
           <button type="button" data-v="toon">Cartoon</button>
         </div>
         <div class="row"><label for="face-toggle">Face</label><button class="toggle" id="face-toggle" type="button" aria-label="Face"></button></div>
+        <div class="row" id="haptics-row"><label for="haptics-toggle">Vibration</label><button class="toggle" id="haptics-toggle" type="button" aria-label="Vibration"></button></div>
       </section>
 
       <section class="group">
@@ -130,12 +129,6 @@
         </div>
       </section>
 
-      <section class="group">
-        <h2 class="label">Sound</h2>
-        <div class="row"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="1" step="0.01"></div>
-        <div class="row"><label for="clicks-toggle">Button clicks</label><button class="toggle" id="clicks-toggle" type="button" aria-label="Button clicks"></button></div>
-        <div class="row" id="haptics-row"><label for="haptics-toggle">Vibration</label><button class="toggle" id="haptics-toggle" type="button" aria-label="Vibration"></button></div>
-      </section>
 
     </aside>
   </div>

@@ -86,3 +86,24 @@ test('kneading leaves imprints that rise on their own, capped in number', () => 
   for (let i = 0; i < 40; i++) { s.move('a', (i % 2 ? -50 : 50), i * 2 - 40, null, (t += 30)); run(s, 1 / 60); }
   assert.ok([...s.contacts.values()].filter((c) => c.imprint).length <= 20);
 });
+
+test('a worn coat heals while the squishy rests, but not while held', () => {
+  const s = make('donut', 'wax');
+  s.press('a', 0, 0, 1);
+  s.wear.coat = 0.2;
+  s.wear.skin = 0.3;
+  run(s, 1);
+  assert.equal(s.wear.coat, 0.2, 'no healing mid-squeeze');
+  s.release('a');
+  run(s, 3);
+  assert.ok(s.wear.coat > 0.9, `coat ${s.wear.coat}`);
+  assert.ok(s.wear.skin > 0.9, `skin ${s.wear.skin}`);
+});
+
+test('cracks fade away once the coat has healed', () => {
+  const s = make('mochi', 'wax');
+  for (let i = 0; i < 10; i++) s.addCrack();
+  s.wear.coat = 1;
+  for (let t = 0; t < 3; t += 1 / 60) s.fadeCracks(1 / 60);
+  assert.equal(s.cracks.length, 0);
+});

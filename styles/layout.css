@@ -96,7 +96,7 @@ h2, p { margin: 0; }
   .app[data-panel="closed"] { grid-template-columns: 1fr; }
   .app[data-panel="closed"] .stage { height: 100%; }
   .app[data-panel="closed"] .rail { transform: translateY(calc(100% - 30px - env(safe-area-inset-bottom, 0px))); }
-  .app[data-panel="closed"] .share { bottom: 46px; }
+  .app[data-panel="closed"] .actions { bottom: 46px; }
   .app[data-panel="closed"] .hint { bottom: 100px; }
 
   .sheet-handle {

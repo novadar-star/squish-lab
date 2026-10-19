@@ -7,10 +7,11 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - Any squishy works with any filling. The filling makes the core sound; the body re-voices it and adds its own layer (glaze shatter, crust crackle, squeaks, heartbeat, foam sighing back in)
 - **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides
 - **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device)
-- Crunch coats and glazes wear down as you squeeze, like the real thing
+- Crunch coats and glazes crack during a long squeeze and re-form while the squishy rests, so every new squeeze crunches
 - **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents, with foam pores and creases showing inside each one
 - Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
-- **Share links**: "Share this squishy" makes a link that opens your exact squishy, filling, color and look
+- **Shuffle**: one tap for a random squishy, filling and color
+- **Share links**: "Share" makes a link that opens your exact squishy, filling, color and look
 - **Squish counter** with milestone toasts, and a phone-first layout where the controls live in a swipe-up sheet
 - **Full-screen mode**: hide the options panel (button at top right, or press O) and the squishy takes the whole screen
 
@@ -70,6 +71,7 @@ src/
     settings.js         load/save preferences
   audio/
     engine.js           Web Audio graph and primitives (grain, burst, tone)
+    unlock.js           plays sound with an iPhone's silent switch on
     voices.js           named sounds (crack, bubble, knock, chirp, heartbeat)
     driver.js           per-frame mapping from squeezing to sound
   render/
@@ -90,6 +92,7 @@ src/
     hud.js              wordmark, live meters, hint
     haptics.js          vibration
     share.js            share links (encode/decode the URL hash)
+    shuffle.js          random squishy + filling + color
     counter.js          squishes today, milestones
     sheet.js            phone bottom sheet
     panel.js            collapse/expand the options panel

@@ -17,7 +17,6 @@ export class SoundDriver {
     this.work = 0;
     this.acc = { crunch: 0, skin: 0, bubble: 0 };
     this.beatTimer = 0;
-    this.crunchTimes = [];
 
     squishy.on('press', () => {
       if (squishy.filling.crunch) this.acc.crunch += 0.7; // first contact always cracks
@@ -29,11 +28,6 @@ export class SoundDriver {
 
   reset() { this.acc = { crunch: 0, skin: 0, bubble: 0 }; }
 
-  /** Crunch events in the last second, for the HUD. */
-  crunchRate(now = performance.now()) {
-    while (this.crunchTimes.length && now - this.crunchTimes[0] > 1000) this.crunchTimes.shift();
-    return this.crunchTimes.length;
-  }
 
   update(dt) {
     const sq = this.squishy, { filling: f, type, wear } = sq, snd = type.snd;
@@ -121,7 +115,6 @@ export class SoundDriver {
   }
 
   #crunched(intensity) {
-    this.crunchTimes.push(performance.now());
     this.onCrunch(intensity);
   }
 }

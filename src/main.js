@@ -3,16 +3,16 @@ import { FILLINGS } from './config/fillings.js';
 import { SWATCHES } from './config/palette.js';
 import { rnd, TAU } from './core/math.js';
 import { Squishy } from './core/squishy.js';
-import { loadSettings, saveSettings, riseScaleFor } from './core/settings.js';
+import { loadSettings, saveSettings } from './core/settings.js';
 import { AudioEngine } from './audio/engine.js';
 import { SoundDriver } from './audio/driver.js';
 import { Renderer } from './render/renderer.js';
 import { bindPointerInput } from './input/pointer.js';
 import { HandTracker } from './input/handTracker.js';
 import { buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
-import { bindToggle, bindSegmented, bindRange } from './ui/controls.js';
+import { bindToggle, bindSegmented } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
-import { wearSource, renderWearPanel, renderCameraStatus, renderHands } from './ui/panels.js';
+import { renderCameraStatus, renderHands } from './ui/panels.js';
 import { buzz, hapticsSupported } from './ui/haptics.js';
 import { decodeShare, shareSquishy } from './ui/share.js';
 import { SquishCounter, milestoneMessage } from './ui/counter.js';
@@ -20,6 +20,7 @@ import { createToaster } from './ui/toast.js';
 import { inAppBrowser } from './ui/environment.js';
 import { bindSheet } from './ui/sheet.js';
 import { bindPanelToggle } from './ui/panel.js';
+import { pickShuffle } from './ui/shuffle.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
@@ -37,19 +38,13 @@ if (shared) {
   history.replaceState(null, '', location.pathname + location.search); // later changes shouldn't look like the shared one
 }
 const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
-squishy.riseScale = riseScaleFor(settings.slowRise);
 const audio = new AudioEngine();
-audio.setVolume(settings.volume);
 audio.setBodyTone(squishy.type.snd);
 const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
 const renderer = new Renderer($('stage-canvas'));
-const hud = new Hud({
-  wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: $('meter-squishes'), crunch: $('meter-crunch'),
-  hint: $('hint'), wearBar: $('wear-bar'),
-});
+const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: $('meter-squishes'), hint: $('hint') });
 const toast = createToaster($('toast'));
 const counter = new SquishCounter();
-const wearEls = { group: $('wear-group'), label: $('wear-label') };
 
 // ---- start screen: phones start muted, so one deliberate tap unlocks sound ----
 const startScreen = $('start');
@@ -77,7 +72,7 @@ squishy.on('press', (c) => {
   const milestone = counter.add();
   if (milestone) toast(milestoneMessage(milestone), 3200);
 });
-const uiClick = (high) => { if (settings.uiClicks) audio.click(high); };
+const uiClick = (high) => audio.click(high);
 
 /** A short automatic squish so a new choice is heard right away. */
 function preview(ms, pressure) {
@@ -88,7 +83,6 @@ function preview(ms, pressure) {
 
 function syncLabels() {
   hud.setSubtitle(`${squishy.type.name}, ${squishy.filling.name.toLowerCase()}`);
-  renderWearPanel(wearEls, wearSource(squishy.type, squishy.filling));
   $('face-toggle').disabled = !squishy.type.face;
 }
 
@@ -104,14 +98,25 @@ function setColor(color) {
   persist();
 }
 
-buildSquishyPicker(typeList, SQUISHIES, (key) => {
-  startAudio();
+function selectType(key, color = SQUISHIES[key].color) {
   settings.type = key;
   squishy.setType(SQUISHIES[key]);
   squishy.jiggle(200);
   audio.setBodyTone(squishy.type.snd);
-  setColor(squishy.type.color);
+  setColor(color);
   markSelected(typeList, key);
+}
+
+function selectFilling(key) {
+  settings.filling = key;
+  squishy.setFilling(FILLINGS[key]);
+  sound.reset();
+  markSelected(fillingList, key);
+}
+
+buildSquishyPicker(typeList, SQUISHIES, (key) => {
+  startAudio();
+  selectType(key);
   syncLabels();
   persist();
   preview(260, 0.75);
@@ -119,13 +124,22 @@ buildSquishyPicker(typeList, SQUISHIES, (key) => {
 
 buildFillingPicker(fillingList, FILLINGS, (key) => {
   startAudio();
-  settings.filling = key;
-  squishy.setFilling(FILLINGS[key]);
-  sound.reset();
-  markSelected(fillingList, key);
+  selectFilling(key);
   syncLabels();
   persist();
   preview(380, 0.85);
+});
+
+// ---- shuffle: a new squishy + filling + color in one tap ----
+$('shuffle-button').addEventListener('click', (e) => {
+  startAudio();
+  const next = pickShuffle(settings, { squishies: SQUISHIES, fillings: FILLINGS, swatches: SWATCHES });
+  selectType(next.type, next.color);
+  selectFilling(next.filling);
+  syncLabels();
+  persist();
+  preview(420, 0.9);
+  e.currentTarget.classList.toggle('rolled');
 });
 
 buildSwatches(swatchList, SWATCHES, $('custom-color'), (color, clicked) => {
@@ -133,15 +147,11 @@ buildSwatches(swatchList, SWATCHES, $('custom-color'), (color, clicked) => {
   if (clicked) uiClick(true);
 });
 
-// ---- look & sound controls ----
+// ---- look ----
 bindSegmented($('look'), settings.look, (v) => { settings.look = v; uiClick(); persist(); });
 bindToggle($('face-toggle'), settings.face, (on) => { settings.face = on; uiClick(on); persist(); });
-bindToggle($('clicks-toggle'), settings.uiClicks, (on) => { settings.uiClicks = on; if (on) uiClick(true); persist(); });
 bindToggle($('haptics-toggle'), settings.haptics, (on) => { settings.haptics = on; uiClick(on); persist(); });
 $('haptics-row').hidden = !hapticsSupported;
-bindRange($('slow-rise'), settings.slowRise, (v) => { settings.slowRise = v; squishy.riseScale = riseScaleFor(v); persist(); });
-bindRange($('volume'), settings.volume, (v) => { settings.volume = v; audio.setVolume(v); persist(); });
-$('wear-refresh').addEventListener('click', () => { squishy.refreshSurface(); squishy.jiggle(120); uiClick(true); });
 
 // ---- share ----
 $('share-button').addEventListener('click', async () => {
@@ -225,13 +235,8 @@ function frame(now) {
   const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color };
   renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
 
-  const source = wearSource(squishy.type, squishy.filling);
   hud.squish(squishy.squash);
-  hud.update(now, {
-    today: counter.today,
-    crunchRate: sound.crunchRate(now),
-    wear: source?.kind === 'skin' ? squishy.wear.skin : squishy.wear.coat,
-  });
+  hud.update(now, { today: counter.today });
   requestAnimationFrame(frame);
 }
 

@@ -7,6 +7,8 @@ const DENT_DEPTH = 0.24;       // how far the rim pulls in near a press
 const BULGE = 0.05;            // how far the rest of the rim pushes out
 const TRAIL_SPACING = 0.18;    // kneading leaves a dent every this many R of travel
 const MAX_IMPRINTS = 20;       // lingering dents kept at once
+const HEAL_DELAY = 0.4;        // seconds of rest before a crunchy surface starts re-forming
+const HEAL_RATE = 1.2;         // per second; a worn coat is ~95% fresh again after about 2.5 s of rest
 
 /**
  * The squishy's physical state: a ring of springy outline points, a global squash spring,
@@ -23,7 +25,8 @@ export class Squishy {
     this.velocity = new Float32Array(n);
     this.targets = new Float32Array(n);
     this.R = 100;
-    this.riseScale = 0.25;                // multiplies each body's rise speed (lower = slower, like memory foam)
+    this.riseScale = 0.22;                // multiplies each body's rise speed (lower = slower, like memory foam)
+    this.restTime = 0;                    // seconds since the last finger let go
     this.imprintCount = 0;
     this.contacts = new Map();
     this.totalDepth = 0;
@@ -138,6 +141,7 @@ export class Squishy {
       if (!c.held && c.depth < 0.003) this.contacts.delete(id);
     }
     this.totalDepth = total;
+    this.#heal(dt);
 
     const K = f.k * t.k;
     const C = 2 * Math.sqrt(K) * Math.min(1.2, f.z * t.z);
@@ -194,7 +198,23 @@ export class Squishy {
     if (this.cracks.length > 90) this.cracks.shift();
   }
 
+  /**
+   * A crunchy surface re-forms while the squishy rests, so every new squeeze crunches again.
+   * Wear only builds up during a long squeeze, never across sessions of play.
+   */
+  #heal(dt) {
+    if (this.anyHeld) { this.restTime = 0; return; }
+    this.restTime += dt;
+    if (this.restTime < HEAL_DELAY) return;
+    const k = 1 - Math.exp(-dt * HEAL_RATE);
+    this.wear.coat += (1 - this.wear.coat) * k;
+    this.wear.skin += (1 - this.wear.skin) * k;
+  }
+
+  /** Cracks fade as the coat heals, and are dropped once invisible. */
   fadeCracks(dt) {
-    for (const c of this.cracks) c.life = Math.max(0.28, c.life - dt * 0.5);
+    const floor = 0.3 * (1 - this.wear.coat);
+    for (const c of this.cracks) c.life = Math.max(floor, c.life - dt * 0.5);
+    if (this.cracks.length && this.cracks[0].life < 0.02) this.cracks = this.cracks.filter((c) => c.life >= 0.02);
   }
 }

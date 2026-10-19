@@ -66,11 +66,14 @@
 .start-sub { font-size: 14px; font-weight: 500; color: var(--muted); text-wrap: balance; }
 
 /* ---------- share pill + toast ---------- */
-.share {
-  all: unset;
+.actions {
   position: absolute;
   left: max(16px, env(safe-area-inset-left, 0px));
   bottom: 16px;
+  display: flex; gap: 8px;
+}
+.pill {
+  all: unset;
   display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 15px;
   border-radius: 999px;
@@ -80,8 +83,12 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, .12), 0 0 0 1px var(--line);
   cursor: pointer;
 }
-.share svg { width: 17px; height: 17px; color: var(--accent); }
-.share:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pill svg { width: 17px; height: 17px; color: var(--accent); }
+.pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .pill:hover { background: var(--chip-hover); } }
+/* the dice give a little roll on each shuffle */
+#shuffle-button svg { transition: transform .35s var(--ease-out); }
+#shuffle-button.rolled svg { transform: rotate(180deg); }
 
 .toast {
   position: absolute; z-index: 6;

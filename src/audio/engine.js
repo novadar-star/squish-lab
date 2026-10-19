@@ -1,4 +1,5 @@
 import { rnd } from '../core/math.js';
+import { preferMediaPlayback } from './unlock.js';
 
 /**
  * Owns the Web Audio graph and the low-level sound primitives.
@@ -23,6 +24,7 @@ export class AudioEngine {
   /** Creates or resumes the context. Call from inside a user gesture. */
   ensure() {
     try {
+      preferMediaPlayback(); // plays even with an iPhone's silent switch on
       if (!this.ctx) this.#build();
       if (this.ctx.state === 'suspended') this.ctx.resume();
     } catch { /* audio unavailable */ }
@@ -82,6 +84,10 @@ export class AudioEngine {
     this.air.filter.frequency.value = 1100;
 
     if (this.bodyTone) this.setBodyTone(this.bodyTone);
+    // phones suspend audio in the background; pick it back up when the page returns
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {});
+    });
   }
 
   #layer(buffer, filterType) {

@@ -1,22 +1,5 @@
 /** Rail panels whose content depends on the current squishy/filling or on camera state. */
 
-/**
- * The wear meter tracks the filling's crunch coat when it has one,
- * otherwise the body's own surface (donut glaze, bun crust).
- */
-export function wearSource(type, filling) {
-  if (filling.wear) return { kind: 'coat', label: 'Coating' };
-  const skin = type.snd.skin;
-  if (skin?.wear) return { kind: 'skin', label: skin.name };
-  return null;
-}
-
-export function renderWearPanel(els, source) {
-  els.group.hidden = !source;
-  if (!source) return;
-  els.label.textContent = source.label;
-}
-
 export function renderCameraStatus(el, message, isError = false) {
   el.hidden = !message;
   el.textContent = message || '';

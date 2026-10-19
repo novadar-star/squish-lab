@@ -26,8 +26,3 @@ export function bindSegmented(container, initial, onChange) {
   });
   return set;
 }
-
-export function bindRange(input, initial, onChange) {
-  input.value = initial;
-  input.addEventListener('input', () => onChange(Number(input.value)));
-}
