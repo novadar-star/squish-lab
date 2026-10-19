@@ -10,7 +10,8 @@ const DECOS = new Set([null, 'flour', 'butter', 'bun', 'donut', 'paw', 'berry', 
 test('every squishy has the fields the physics, renderer and audio rely on', () => {
   for (const [key, t] of Object.entries(SQUISHIES)) {
     for (const field of ['name', 'desc', 'color', 'shape', 'rise', 'k', 'z', 'snd']) assert.ok(t[field] != null, `${key}.${field}`);
-    for (const field of ['lp', 'pf', 'pq', 'pg', 'thumpF', 'sqMul']) assert.equal(typeof t.snd[field], 'number', `${key}.snd.${field}`);
+    for (const field of ['lp', 'pf', 'pq', 'pg', 'sqMul']) assert.equal(typeof t.snd[field], 'number', `${key}.snd.${field}`);
+    for (const field of ['size', 'finish', 'soft']) assert.ok(t[field] > 0 && t[field] <= 1.3, `${key}.${field}`);
     assert.ok(LAYERS.has(t.snd.layer), `${key} has unknown sound layer ${t.snd.layer}`);
     assert.ok(DECOS.has(t.deco), `${key} has unknown decoration ${t.deco}`);
     if (['stretch', 'squeak'].includes(t.snd.layer)) assert.equal(t.snd.squeak?.length, 2, `${key} needs a squeak range`);

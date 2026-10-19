@@ -143,7 +143,7 @@ export class Squishy {
     this.totalDepth = total;
     this.#heal(dt);
 
-    const K = f.k * t.k;
+    const K = (f.k * t.k) / (t.size ?? 1); // small things wobble faster
     const C = 2 * Math.sqrt(K) * Math.min(1.2, f.z * t.z);
 
     // whole-body squash (this spring is what makes it bounce after release)
@@ -166,7 +166,7 @@ export class Squishy {
       for (const c of this.contacts.values()) {
         if (c.depth < 0.004) continue;
         const w = Math.exp(-((qx - c.x) ** 2 + (qy - c.y) ** 2) / falloff);
-        target += c.depth * R * (-w * DENT_DEPTH * f.soft + (1 - w) * BULGE);
+        target += c.depth * R * (-w * DENT_DEPTH * f.soft * (t.soft ?? 1) + (1 - w) * BULGE);
       }
       this.targets[i] = target;
     }

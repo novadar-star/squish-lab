@@ -172,7 +172,7 @@ function getPoreTile() {
  */
 export function drawDents(f) {
   const { ctx, C, Rs, toon, filling, scale, squishy } = f;
-  const porous = 1 - 0.75 * filling.gloss;        // glossy fillings hide the foam
+  const porous = 1 - 0.75 * f.gloss;        // glossy fillings hide the foam
   let pattern = null;
   if (!toon && porous > 0.2) {
     pattern = ctx.createPattern(getPoreTile(), 'repeat');
@@ -182,7 +182,7 @@ export function drawDents(f) {
   for (const c of squishy.contacts.values()) {
     if (c.depth < 0.01) continue;
     const x = C[0] + c.x * scale, y = C[1] + c.y * scale, d = Math.min(1, c.depth);
-    const r = Rs * (0.2 + 0.16 * d) * filling.soft;
+    const r = Rs * (0.2 + 0.16 * d) * f.soft;
     if (toon) {
       ctx.beginPath(); ctx.arc(x, y, r * 0.75, Math.PI * 0.15, Math.PI * 0.85);
       ctx.lineWidth = Math.max(2, Rs * 0.022); ctx.strokeStyle = f.col(-45, 0.55 * d); ctx.lineCap = 'round'; ctx.stroke();
@@ -194,7 +194,7 @@ export function drawDents(f) {
     const g = ctx.createRadialGradient(x - r * 0.1, y - r * 0.15, 0, x, y, r);
     g.addColorStop(0, `rgba(0,0,0,${0.24 * d})`);
     g.addColorStop(0.62, `rgba(0,0,0,${0.07 * d})`);
-    g.addColorStop(0.86, `rgba(255,255,255,${(0.12 + 0.25 * filling.gloss) * d})`);
+    g.addColorStop(0.86, `rgba(255,255,255,${(0.12 + 0.25 * f.gloss) * d})`);
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
@@ -251,15 +251,15 @@ export function drawHighlights(f) {
   }
   ctx.rotate(-0.55);
   ctx.scale(1, 0.5);
-  const r = Rs * (0.34 - 0.12 * filling.gloss);
+  const r = Rs * (0.34 - 0.12 * f.gloss);
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-  g.addColorStop(0, `rgba(255,255,255,${0.35 + 0.6 * filling.gloss})`);
-  g.addColorStop(filling.gloss > 0.8 ? 0.35 : 0.15, `rgba(255,255,255,${0.2 + 0.4 * filling.gloss})`);
+  g.addColorStop(0, `rgba(255,255,255,${0.35 + 0.6 * f.gloss})`);
+  g.addColorStop(f.gloss > 0.8 ? 0.35 : 0.15, `rgba(255,255,255,${0.2 + 0.4 * f.gloss})`);
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
   ctx.restore();
-  if (filling.gloss > 0.8) { // wet streak and a sharp glint
+  if (f.gloss > 0.8) { // wet streak and a sharp glint
     ctx.beginPath(); ctx.arc(C[0], C[1], Rs * 0.8, Math.PI * 0.15, Math.PI * 0.42);
     ctx.lineWidth = Rs * 0.035; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.stroke();
     const [gx, gy] = f.at(0.22, -0.6);

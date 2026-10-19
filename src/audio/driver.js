@@ -36,7 +36,8 @@ export class SoundDriver {
       const dDepth = (c.depth - c.prev) / dt;
       c.prev = c.depth;
       const drag = c.held ? (c.speed / Math.max(sq.R, 1)) * c.depth : 0;
-      const w = Math.max(0, dDepth) * 0.7 + Math.abs(dDepth) * 0.3 + drag * 0.45;
+      // only fingers make crunch: dents rising back on their own stay quiet (except the foam's sigh)
+      const w = c.held ? Math.max(0, dDepth) * 0.7 + Math.abs(dDepth) * 0.3 + drag * 0.45 : 0;
       c.work += (w - c.work) * Math.min(1, dt * 18);
       raw += w;
       dragging += drag;
@@ -56,7 +57,7 @@ export class SoundDriver {
 
     if (snd.squeak) {
       const k = clamp(dragging * 0.6 + work * 0.2, 0, 1);
-      const freq = snd.squeak[0] + (snd.squeak[1] - snd.squeak[0]) * k;
+      const freq = (snd.squeak[0] + (snd.squeak[1] - snd.squeak[0]) * k) * e.pitch;
       e.squeak.osc.frequency.setTargetAtTime(freq * (1 + 0.03 * Math.sin(t * 31)), t, 0.02);
       e.squeak.filter.frequency.setTargetAtTime(freq * 2, t, 0.02);
       e.squeak.gain.gain.setTargetAtTime(held ? clamp(dragging * 0.05, 0, 0.07) : 0, t, 0.03);

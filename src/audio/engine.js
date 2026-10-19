@@ -16,6 +16,7 @@ export class AudioEngine {
     this.ctx = null;
     this.volume = 0.8;
     this.bodyTone = null;
+    this.pitch = 1;      // smaller squishies sound higher (see setBody)
   }
 
   get ready() { return !!this.ctx; }
@@ -36,12 +37,17 @@ export class AudioEngine {
     if (this.ctx) this.master.gain.setTargetAtTime(v * v, this.now, 0.03);
   }
 
-  /** Re-voices everything through a squishy's body (see config/squishies.js `snd`). */
-  setBodyTone(snd) {
-    this.bodyTone = snd;
+  /**
+   * Re-voices everything through a squishy's body (see config/squishies.js `snd`),
+   * and pitches every sound by its size: half the size is about 1.5x higher.
+   */
+  setBody(type) {
+    this.bodyTone = type.snd;
+    this.pitch = (type.size ?? 1) ** -0.6;
+    const snd = type.snd;
     if (!this.ctx) return;
     const t = this.now;
-    this.bodyPeak.frequency.setTargetAtTime(snd.pf, t, 0.03);
+    this.bodyPeak.frequency.setTargetAtTime(snd.pf * this.pitch, t, 0.03);
     this.bodyPeak.Q.setTargetAtTime(snd.pq, t, 0.03);
     this.bodyPeak.gain.setTargetAtTime(snd.pg, t, 0.03);
     this.bodyLow.frequency.setTargetAtTime(snd.lp, t, 0.03);
@@ -83,7 +89,13 @@ export class AudioEngine {
     this.air = this.#layer(this.noise, 'highpass');
     this.air.filter.frequency.value = 1100;
 
-    if (this.bodyTone) this.setBodyTone(this.bodyTone);
+    if (this.bodyTone) {
+      const t = ctx.currentTime, snd = this.bodyTone;
+      this.bodyPeak.frequency.setValueAtTime(snd.pf * this.pitch, t);
+      this.bodyPeak.Q.setValueAtTime(snd.pq, t);
+      this.bodyPeak.gain.setValueAtTime(snd.pg, t);
+      this.bodyLow.frequency.setValueAtTime(snd.lp, t);
+    }
     // phones suspend audio in the background; pick it back up when the page returns
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {});
@@ -137,7 +149,7 @@ export class AudioEngine {
     const ctx = this.ctx;
     const src = ctx.createBufferSource(); src.buffer = this.noise; src.playbackRate.value = rnd(0.8, 1.4);
     const filter = ctx.createBiquadFilter(); filter.type = 'bandpass';
-    filter.frequency.value = rnd(spec.fr[0], spec.fr[1]);
+    filter.frequency.value = Math.min(16000, rnd(spec.fr[0], spec.fr[1]) * this.pitch);
     filter.Q.value = rnd(spec.q[0], spec.q[1]);
     const gain = ctx.createGain();
     const dur = rnd(spec.dur[0], spec.dur[1]);
@@ -158,8 +170,10 @@ export class AudioEngine {
     }
   }
 
-  /** A pitched blip with a pitch glide, used for thumps, bubbles, knocks and squeaks. */
+  /** A pitched blip with a pitch glide, used for bubbles, knocks, squeaks and the heartbeat. */
   tone(t, f0, f1, amp, dur, type = 'sine') {
+    f0 *= this.pitch;
+    f1 *= this.pitch;
     const ctx = this.ctx;
     const osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = type;

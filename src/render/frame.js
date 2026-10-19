@@ -27,6 +27,8 @@ export function createFrame(ctx, squishy, look, time) {
   const f = {
     ctx, squishy, type, filling, time, scale, C, Rs, holeR, radii, points,
     toon: look.toon, face: look.face, color: look.color, bodyHex,
+    gloss: Math.min(1, filling.gloss * (type.finish ?? 1)),   // surface shine: filling × body finish
+    soft: filling.soft * (type.soft ?? 1),                     // how big a dent looks
 
     /** Body color shifted in lightness. */
     col: (dl, alpha, ds) => shade(bodyHex, dl, alpha, ds),

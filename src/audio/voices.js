@@ -5,16 +5,10 @@ import { rnd } from '../core/math.js';
  * and reads the current squishy/filling from the arguments, never from globals.
  */
 
-export function thump(engine, type, t, amp) {
-  const f = type.snd.thumpF;
-  engine.tone(t, rnd(110, 150) * f, 52 * f, amp, 0.09);
-}
-
-/** The filling's crack: a grain cluster plus a little weight underneath. */
-export function crack(engine, { filling, type }, intensity, t0 = engine.now) {
+/** The filling's crack: one decaying cluster of grains. */
+export function crack(engine, { filling }, intensity, t0 = engine.now) {
   if (!filling.fr) return;
   engine.burst(intensity, filling, t0);
-  if (filling.thump) thump(engine, type, t0, intensity * filling.thump);
 }
 
 /** A rising-pitch bubble, the classic wet "plip". */
@@ -63,7 +57,7 @@ export function onRelease(engine, squishy, depth) {
   if (type.snd.layer === 'squeak' && depth > 0.3) chirp(engine, type, 0.5 * depth);
   // a crunchy coat keeps settling for a moment after you let go
   if (filling.settle && wear.coat > filling.minCoat + 0.02) {
-    const count = Math.round(3 + 4 * wear.coat * filling.settle);
-    for (let i = 0; i < count; i++) crack(engine, squishy, rnd(0.08, 0.25) * wear.coat, t + rnd(0.04, 0.45));
+    const count = Math.round(2 + 3 * wear.coat * filling.settle);
+    for (let i = 0; i < count; i++) crack(engine, squishy, rnd(0.05, 0.16) * wear.coat, t + rnd(0.06, 0.5));
   }
 }

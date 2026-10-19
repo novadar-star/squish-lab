@@ -39,7 +39,7 @@ if (shared) {
 }
 const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
 const audio = new AudioEngine();
-audio.setBodyTone(squishy.type.snd);
+audio.setBody(squishy.type);
 const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
 const renderer = new Renderer($('stage-canvas'));
 const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: $('meter-squishes'), hint: $('hint') });
@@ -102,7 +102,7 @@ function selectType(key, color = SQUISHIES[key].color) {
   settings.type = key;
   squishy.setType(SQUISHIES[key]);
   squishy.jiggle(200);
-  audio.setBodyTone(squishy.type.snd);
+  audio.setBody(squishy.type);
   setColor(color);
   markSelected(typeList, key);
 }
@@ -226,7 +226,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  squishy.R = renderer.radius;
+  squishy.R = renderer.radius * (squishy.type.size ?? 1);
   const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
   for (let i = 0; i < steps; i++) squishy.step(dt / steps);
   if (dt > 0) sound.update(dt);
