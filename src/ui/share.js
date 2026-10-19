@@ -39,7 +39,7 @@ export function shareUrl(settings, base = location.origin + location.pathname) {
  */
 export async function shareSquishy(settings, label) {
   const url = shareUrl(settings);
-  const text = `Squish my ${label}`;
+  const text = `Squish my ${label}`; // e.g. "Squish my donut with floam"
   if (navigator.share) {
     try { await navigator.share({ title: 'Squish Lab', text, url }); return 'shared'; }
     catch (e) { if (e?.name === 'AbortError') return 'cancelled'; }

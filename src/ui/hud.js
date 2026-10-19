@@ -3,10 +3,10 @@ import { clamp } from '../core/math.js';
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HUD_INTERVAL_MS = 100;
 
-/** Stage overlay: wordmark, live meters, the first-run hint, the wear meter and the all-time count. */
+/** Stage overlay: wordmark, live meters, the first-run hint and the wear meter. */
 export class Hud {
-  constructor({ wordmark, subtitle, squishes, crunch, hint, wearBar, total }) {
-    Object.assign(this, { wordmark, subtitle, squishes, crunch, hint, wearBar, total });
+  constructor({ wordmark, subtitle, squishes, crunch, hint, wearBar }) {
+    Object.assign(this, { wordmark, subtitle, squishes, crunch, hint, wearBar });
     this.lastUpdate = 0;
   }
 
@@ -22,12 +22,11 @@ export class Hud {
   }
 
   /** Numbers update at 10 Hz so they're readable. */
-  update(now, { today, total, crunchRate, wear }) {
+  update(now, { today, crunchRate, wear }) {
     if (now - this.lastUpdate < HUD_INTERVAL_MS) return;
     this.lastUpdate = now;
     this.squishes.textContent = today.toLocaleString();
     this.crunch.textContent = String(crunchRate);
     this.wearBar.style.transform = `scaleX(${wear})`;
-    this.total.textContent = total ? `${total.toLocaleString()} squishes all-time` : '';
   }
 }

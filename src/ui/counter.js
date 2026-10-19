@@ -44,14 +44,6 @@ export class SquishCounter {
   }
 }
 
-const QUIPS = {
-  25: 'Warmed up.',
-  100: 'Officially destressed.',
-  250: 'Your squishy needs a nap.',
-  500: 'Professional squisher.',
-  1000: 'Stress level: gone.',
-};
-
 export function milestoneMessage(count) {
-  return `${count.toLocaleString()} squishes today. ${QUIPS[count] || 'Legend.'}`;
+  return `${count.toLocaleString()} squishes today`;
 }

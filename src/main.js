@@ -45,11 +45,11 @@ const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.
 const renderer = new Renderer($('stage-canvas'));
 const hud = new Hud({
   wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: $('meter-squishes'), crunch: $('meter-crunch'),
-  hint: $('hint'), wearBar: $('wear-bar'), total: $('total-squishes'),
+  hint: $('hint'), wearBar: $('wear-bar'),
 });
 const toast = createToaster($('toast'));
 const counter = new SquishCounter();
-const wearEls = { group: $('wear-group'), label: $('wear-label'), action: $('wear-refresh'), note: $('wear-note') };
+const wearEls = { group: $('wear-group'), label: $('wear-label') };
 
 // ---- start screen: phones start muted, so one deliberate tap unlocks sound ----
 const startScreen = $('start');
@@ -62,7 +62,7 @@ function startAudio() {
 }
 if (shared) {
   $('start-title').textContent = `Squish this ${SQUISHIES[settings.type].name.toLowerCase()}`;
-  startScreen.querySelector('.start-sub').textContent = 'Someone shared it with you. Sound on.';
+  startScreen.querySelector('.start-sub').textContent = 'Shared with you. Turn your sound on';
 }
 $('start-button').addEventListener('click', () => {
   startAudio();
@@ -148,8 +148,8 @@ $('share-button').addEventListener('click', async () => {
   uiClick(true);
   const label = `${squishy.type.name.toLowerCase()} with ${squishy.filling.name.toLowerCase()}`;
   const result = await shareSquishy(settings, label);
-  if (result === 'copied') toast('Link copied. Send it to a friend.');
-  if (result === 'failed') toast('Copying was blocked. Share the page link from your browser menu.', 3600);
+  if (result === 'copied') toast('Link copied');
+  if (result === 'failed') toast("Couldn't copy the link");
 });
 
 // ---- options panel: phone bottom sheet, and collapsible for a full-screen squishy ----
@@ -175,7 +175,7 @@ const handEls = { Left: $('hand-left'), Right: $('hand-right') };
 const inApp = inAppBrowser();
 if (inApp) {
   $('camera-inapp').hidden = false;
-  $('camera-inapp').textContent = `Camera mode doesn't work inside ${inApp}'s browser. Open this page in Chrome or Safari to use it.`;
+  $('camera-inapp').textContent = `The camera doesn't work in ${inApp}. Open this page in Chrome or Safari.`;
 }
 const tracker = new HandTracker({
   video: $('camera-video'),
@@ -193,7 +193,7 @@ $('camera-button').addEventListener('click', async () => {
     tracker.stop();
     $('camera-preview').classList.remove('open');
     $('hands').hidden = true;
-    button.textContent = 'Squish with camera';
+    button.textContent = 'Turn on camera';
     renderCameraStatus($('camera-status'), '');
     return;
   }
@@ -203,7 +203,7 @@ $('camera-button').addEventListener('click', async () => {
   button.disabled = false;
   if (!ok) { $('camera-preview').classList.remove('open'); return; }
   $('hands').hidden = false;
-  button.textContent = 'Stop camera';
+  button.textContent = 'Turn off camera';
 });
 
 // ---- loop ----
@@ -229,7 +229,6 @@ function frame(now) {
   hud.squish(squishy.squash);
   hud.update(now, {
     today: counter.today,
-    total: counter.total,
     crunchRate: sound.crunchRate(now),
     wear: source?.kind === 'skin' ? squishy.wear.skin : squishy.wear.coat,
   });

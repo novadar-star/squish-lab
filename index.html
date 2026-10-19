@@ -38,7 +38,7 @@
   <div class="app" data-panel="open">
     <section class="stage">
       <canvas id="stage-canvas" tabindex="0"
-        aria-label="Squishy. Press and hold to squish, drag to knead, use two fingers to squeeze from both sides. Space bar also squishes."></canvas>
+        aria-label="Squishy. Hold to squish, drag to knead. Space also squishes."></canvas>
 
       <div class="hud">
         <div class="hud-title">
@@ -59,11 +59,11 @@
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-      <div class="hint" id="hint"><strong>Press and hold</strong> to squish. Drag to knead, or use two fingers.</div>
+      <div class="hint" id="hint"><strong>Hold</strong> to squish. Drag to knead.</div>
 
       <button class="share press" id="share-button" type="button">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 6.5 10 2.5l4 4M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Share this squishy
+        Share
       </button>
 
       <div class="camera-preview" id="camera-preview">
@@ -75,54 +75,52 @@
         <button class="start-button" id="start-button" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span class="start-title" id="start-title">Tap to squish</span>
-          <span class="start-sub">Sound on. Headphones are even better.</span>
+          <span class="start-sub">Turn your sound on</span>
         </button>
       </div>
     </section>
 
     <aside class="rail" id="sheet" data-open="false">
-      <button class="sheet-handle" id="sheet-handle" type="button" aria-expanded="false" aria-controls="sheet" aria-label="Show all options"><span></span></button>
+      <button class="sheet-handle" id="sheet-handle" type="button" aria-expanded="false" aria-controls="sheet" aria-label="Show options"><span></span></button>
 
       <section class="group sheet-peek">
-        <h2 class="label">Squishy <small>shape and body sound</small></h2>
+        <h2 class="label">Squishy</h2>
         <div class="cards" id="squishy-picker"></div>
       </section>
 
       <section class="group">
         <div class="row"><label for="slow-rise">Slow rise</label><input type="range" id="slow-rise" min="0" max="1" step="0.01"></div>
-        <p class="note">Slide right to keep dents longer, so you can see the foam pores and creases before it puffs back up.</p>
       </section>
 
       <section class="group">
-        <h2 class="label">Filling <small>what's inside</small></h2>
+        <h2 class="label">Filling</h2>
         <div class="cards" id="filling-picker"></div>
       </section>
 
       <section class="group" id="wear-group">
-        <div class="label"><span id="wear-label">Crunch coating</span><button class="btn press" id="wear-refresh" type="button">Fresh coat</button></div>
+        <div class="label"><span id="wear-label">Coating</span><button class="btn press" id="wear-refresh" type="button">Refresh</button></div>
         <div class="meter"><i id="wear-bar"></i></div>
-        <p class="note" id="wear-note"></p>
       </section>
 
       <section class="group">
-        <h2 class="label">Hands-free</h2>
-        <button class="btn primary press" id="camera-button" type="button">Squish with camera</button>
+        <h2 class="label">Camera</h2>
+        <button class="btn primary press" id="camera-button" type="button">Turn on camera</button>
         <div class="status" id="camera-inapp" hidden></div>
         <div class="status" id="camera-status" hidden></div>
         <div class="hands" id="hands" hidden>
-          <div class="hand" id="hand-left" data-seen="false"><b>Left hand <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
-          <div class="hand" id="hand-right" data-seen="false"><b>Right hand <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
+          <div class="hand" id="hand-left" data-seen="false"><b>Left <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
+          <div class="hand" id="hand-right" data-seen="false"><b>Right <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
         </div>
-        <p class="note">Close a hand into a fist to squeeze. Use both hands to press from two sides. Video stays on your device.</p>
+        <p class="note">Make a fist to squeeze. Video stays on your device.</p>
       </section>
 
       <section class="group">
         <h2 class="label">Look</h2>
         <div class="seg" id="look"><span class="pill"></span>
-          <button type="button" data-v="real">Realistic 3D</button>
+          <button type="button" data-v="real">Realistic</button>
           <button type="button" data-v="toon">Cartoon</button>
         </div>
-        <div class="row"><label for="face-toggle">Cute face</label><button class="toggle" id="face-toggle" type="button" aria-label="Cute face"></button></div>
+        <div class="row"><label for="face-toggle">Face</label><button class="toggle" id="face-toggle" type="button" aria-label="Face"></button></div>
       </section>
 
       <section class="group">
@@ -135,23 +133,10 @@
       <section class="group">
         <h2 class="label">Sound</h2>
         <div class="row"><label for="volume">Volume</label><input type="range" id="volume" min="0" max="1" step="0.01"></div>
-        <div class="row"><label for="clicks-toggle">Soft clicks on controls</label><button class="toggle" id="clicks-toggle" type="button" aria-label="Soft clicks on controls"></button></div>
-        <div class="row" id="haptics-row"><label for="haptics-toggle">Vibrate on crunch</label><button class="toggle" id="haptics-toggle" type="button" aria-label="Vibrate on crunch"></button></div>
-        <p class="note">Every sound is generated live from press speed and depth, then shaped by the squishy's body, so no two squishes sound the same.</p>
+        <div class="row"><label for="clicks-toggle">Button clicks</label><button class="toggle" id="clicks-toggle" type="button" aria-label="Button clicks"></button></div>
+        <div class="row" id="haptics-row"><label for="haptics-toggle">Vibration</label><button class="toggle" id="haptics-toggle" type="button" aria-label="Vibration"></button></div>
       </section>
 
-      <footer class="rail-footer">
-        <div class="footer-top">
-          <span class="footer-maker">Made by Darla Nova</span>
-          <span class="footer-count" id="total-squishes"></span>
-        </div>
-        <nav class="footer-links" aria-label="Darla Nova elsewhere">
-          <a href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Portfolio <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <a href="https://www.linkedin.com/in/darla-nova" target="_blank" rel="noopener">LinkedIn <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <a href="https://github.com/novadar-star" target="_blank" rel="noopener">GitHub <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <a href="https://github.com/novadar-star/squish-lab" target="_blank" rel="noopener">Source code <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        </nav>
-      </footer>
     </aside>
   </div>
 </body>

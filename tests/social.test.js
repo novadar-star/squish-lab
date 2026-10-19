@@ -52,7 +52,7 @@ test('milestones fire at the listed counts and every 1,000 after', () => {
   for (let i = 0; i < 3000; i++) { const m = counter.add(); if (m) hits.push(m); }
   assert.deepEqual(hits, [25, 100, 250, 500, 1000, 2000, 3000]);
   assert.ok(!isMilestone(26));
-  assert.match(milestoneMessage(1000), /^1,000 squishes today\./);
+  assert.equal(milestoneMessage(1000), '1,000 squishes today');
   assert.equal(dayKey(new Date(2026, 0, 5)), '2026-01-05');
 });
 

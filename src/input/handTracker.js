@@ -42,26 +42,26 @@ export class HandTracker {
   get trackedHands() { return Object.values(this.hands); }
 
   async start() {
-    this.onStatus('Asking for camera access…');
+    this.onStatus('Starting camera…');
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
     } catch {
-      this.onStatus('The camera is blocked here. Open the app from localhost or an https site (like your Vercel deploy) in Chrome, then try again.', true);
+      this.onStatus('Camera blocked. Allow camera access in your browser settings, then try again.', true);
       return false;
     }
     this.video.srcObject = this.stream;
     await this.video.play().catch(() => {});
-    this.onStatus('Loading hand tracking (about 8 MB, first time only)…');
+    this.onStatus('Loading hand tracking…');
     try {
       this.landmarker ??= await this.#loadModel();
     } catch {
       this.stop();
-      this.onStatus('Hand tracking could not load. Check your connection and try again.', true);
+      this.onStatus("Hand tracking didn't load. Check your connection and try again.", true);
       return false;
     }
     this.active = true;
-    this.onStatus('Show one or both hands. Open to rest, close into a fist to squeeze.');
+    this.onStatus('Make a fist to squeeze.');
     requestAnimationFrame(() => this.#loop());
     return true;
   }

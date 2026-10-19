@@ -90,7 +90,7 @@ src/
     hud.js              wordmark, live meters, hint
     haptics.js          vibration
     share.js            share links (encode/decode the URL hash)
-    counter.js          squishes today / all-time, milestones
+    counter.js          squishes today, milestones
     sheet.js            phone bottom sheet
     panel.js            collapse/expand the options panel
     toast.js            one-line notices
