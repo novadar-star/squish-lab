@@ -21,6 +21,7 @@ import { inAppBrowser } from './ui/environment.js';
 import { bindSheet } from './ui/sheet.js';
 import { bindPanelToggle } from './ui/panel.js';
 import { pickShuffle } from './ui/shuffle.js';
+import { VisitorCounter, SHOW_FROM } from './ui/visitors.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
@@ -50,6 +51,15 @@ const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes
 const toast = createToaster($('toast'));
 const counter = new SquishCounter();
 
+// site-wide visitor count (shown once it's big enough to mean something)
+const visitors = new VisitorCounter({
+  onTotals: ({ visitors: n }) => {
+    $('visitors-meter').hidden = n < SHOW_FROM;
+    $('meter-visitors').textContent = n.toLocaleString();
+  },
+});
+visitors.start();
+
 // ---- start screen: phones start muted, so one deliberate tap unlocks sound ----
 const startScreen = $('start');
 let started = false;
@@ -74,6 +84,7 @@ $('start-button').addEventListener('click', () => {
 squishy.on('press', (c) => {
   if (c.id === 'preview') return;
   hud.dismissHint();
+  visitors.add();
   const milestone = counter.add();
   if (milestone) toast(milestoneMessage(milestone), 3200);
 });

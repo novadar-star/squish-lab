@@ -28,6 +28,17 @@ Any static server works (`python3 -m http.server`, VS Code Live Server, etc.). O
 
 The camera needs a secure origin: `localhost` or `https`. Deploying to Vercel or GitHub Pages works as-is; there is nothing to build.
 
+## Visitor counter
+
+`api/visit.js` is a Vercel Function that counts visitors (once per device) and total squishes in Upstash Redis.
+The count appears in the top-right meters once it passes 50 people. Until storage is connected the
+endpoint answers `{ "connected": false }` and the counter stays hidden.
+
+To connect it: Vercel project → **Storage** → **Create Database** → **Upstash for Redis** (free) → connect it to
+this project, then redeploy. Vercel adds the `KV_REST_API_URL` / `KV_REST_API_TOKEN` variables automatically.
+
+Detailed private stats (countries, devices, referrers) come from Vercel Web Analytics: project → **Analytics** → **Enable**.
+
 ## How it works
 
 ```
@@ -97,7 +108,10 @@ src/
     sheet.js            phone bottom sheet
     panel.js            collapse/expand the options panel
     toast.js            one-line notices
+    visitors.js         talks to /api/visit, batches squishes
     environment.js      in-app browser detection (camera hint)
+api/
+  visit.js              visitor + squish counter (Vercel Function, Upstash Redis)
 tests/                  node:test unit tests
 ```
 
