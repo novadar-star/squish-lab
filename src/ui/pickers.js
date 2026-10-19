@@ -24,6 +24,17 @@ function card(key, item, leading, extraClass = '') {
 /** Selection state for any group of [data-v] buttons. */
 export function markSelected(container, value) {
   container.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === value)));
+  revealSelected(container);
+}
+
+/** In a horizontally scrolling row (the phone peek), keep the selected card in view. */
+function revealSelected(container) {
+  if (container.scrollWidth <= container.clientWidth) return;
+  const el = container.querySelector('[aria-pressed="true"]');
+  if (!el) return;
+  const box = container.getBoundingClientRect(), card = el.getBoundingClientRect();
+  const left = container.scrollLeft + (card.left - box.left) - (box.width - card.width) / 2;
+  container.scrollTo({ left: Math.max(0, left), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 function bindPick(container, onPick) {

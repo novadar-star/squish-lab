@@ -14,6 +14,11 @@ import { bindToggle, bindSegmented, bindRange } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
 import { wearSource, renderWearPanel, renderCameraStatus, renderHands } from './ui/panels.js';
 import { buzz, hapticsSupported } from './ui/haptics.js';
+import { decodeShare, shareSquishy } from './ui/share.js';
+import { SquishCounter, milestoneMessage } from './ui/counter.js';
+import { createToaster } from './ui/toast.js';
+import { inAppBrowser } from './ui/environment.js';
+import { bindSheet } from './ui/sheet.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
@@ -21,6 +26,15 @@ const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame r
 // ---- state ----
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
+
+// a shared link (#s=berry&f=vaseline…) opens that exact squishy
+const shared = decodeShare(location.hash, { squishies: SQUISHIES, fillings: FILLINGS });
+if (shared) {
+  Object.assign(settings, shared);
+  if (!shared.color) settings.color = SQUISHIES[settings.type].color;
+  persist();
+  history.replaceState(null, '', location.pathname + location.search); // later changes shouldn't look like the shared one
+}
 const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
 squishy.riseScale = riseScaleFor(settings.slowRise);
 const audio = new AudioEngine();
@@ -29,16 +43,39 @@ audio.setBodyTone(squishy.type.snd);
 const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
 const renderer = new Renderer($('stage-canvas'));
 const hud = new Hud({
-  wordmark: $('wordmark'), subtitle: $('subtitle'), press: $('meter-press'), crunch: $('meter-crunch'),
-  hint: $('hint'), wearBar: $('wear-bar'),
+  wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: $('meter-squishes'), crunch: $('meter-crunch'),
+  hint: $('hint'), wearBar: $('wear-bar'), total: $('total-squishes'),
 });
+const toast = createToaster($('toast'));
+const counter = new SquishCounter();
 const wearEls = { group: $('wear-group'), label: $('wear-label'), action: $('wear-refresh'), note: $('wear-note') };
 
+// ---- start screen: phones start muted, so one deliberate tap unlocks sound ----
+const startScreen = $('start');
 let started = false;
 function startAudio() {
   audio.ensure();
-  if (!started) { started = true; hud.dismissHint(); }
+  if (started) return;
+  started = true;
+  startScreen.classList.add('gone');
 }
+if (shared) {
+  $('start-title').textContent = `Squish this ${SQUISHIES[settings.type].name.toLowerCase()}`;
+  startScreen.querySelector('.start-sub').textContent = 'Someone shared it with you. Sound on.';
+}
+$('start-button').addEventListener('click', () => {
+  startAudio();
+  preview(450, 0.9); // the first sound comes right away
+  renderer.canvas.focus({ preventScroll: true });
+});
+
+// every real squish counts (previews don't)
+squishy.on('press', (c) => {
+  if (c.id === 'preview') return;
+  hud.dismissHint();
+  const milestone = counter.add();
+  if (milestone) toast(milestoneMessage(milestone), 3200);
+});
 const uiClick = (high) => { if (settings.uiClicks) audio.click(high); };
 
 /** A short automatic squish so a new choice is heard right away. */
@@ -105,10 +142,27 @@ bindRange($('slow-rise'), settings.slowRise, (v) => { settings.slowRise = v; squ
 bindRange($('volume'), settings.volume, (v) => { settings.volume = v; audio.setVolume(v); persist(); });
 $('wear-refresh').addEventListener('click', () => { squishy.refreshSurface(); squishy.jiggle(120); uiClick(true); });
 
+// ---- share ----
+$('share-button').addEventListener('click', async () => {
+  uiClick(true);
+  const label = `${squishy.type.name.toLowerCase()} with ${squishy.filling.name.toLowerCase()}`;
+  const result = await shareSquishy(settings, label);
+  if (result === 'copied') toast('Link copied. Send it to a friend.');
+  if (result === 'failed') toast('Copying was blocked. Share the page link from your browser menu.', 3600);
+});
+
+// ---- phone bottom sheet ----
+bindSheet({ sheet: $('sheet'), handle: $('sheet-handle'), stage });
+
 // ---- input ----
 bindPointerInput(renderer.canvas, squishy, (x, y) => renderer.toLocal(x, y), startAudio);
 
 const handEls = { Left: $('hand-left'), Right: $('hand-right') };
+const inApp = inAppBrowser();
+if (inApp) {
+  $('camera-inapp').hidden = false;
+  $('camera-inapp').textContent = `Camera mode doesn't work inside ${inApp}'s browser. Open this page in Chrome or Safari to use it.`;
+}
 const tracker = new HandTracker({
   video: $('camera-video'),
   overlay: $('camera-overlay'),
@@ -160,7 +214,8 @@ function frame(now) {
   const source = wearSource(squishy.type, squishy.filling);
   hud.squish(squishy.squash);
   hud.update(now, {
-    pressure: squishy.totalDepth,
+    today: counter.today,
+    total: counter.total,
     crunchRate: sound.crunchRate(now),
     wear: source?.kind === 'skin' ? squishy.wear.skin : squishy.wear.coat,
   });

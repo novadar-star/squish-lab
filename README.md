@@ -10,6 +10,8 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - Crunch coats and glazes wear down as you squeeze, like the real thing
 - **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents, with foam pores and creases showing inside each one
 - Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
+- **Share links**: "Share this squishy" makes a link that opens your exact squishy, filling, color and look
+- **Squish counter** with milestone toasts, and a phone-first layout where the controls live in a swipe-up sheet
 
 No framework, no build step, no dependencies. Plain ES modules and the Web Audio API.
 
@@ -86,6 +88,11 @@ src/
     panels.js           wear meter, camera status, hand meters
     hud.js              wordmark, live meters, hint
     haptics.js          vibration
+    share.js            share links (encode/decode the URL hash)
+    counter.js          squishes today / all-time, milestones
+    sheet.js            phone bottom sheet
+    toast.js            one-line notices
+    environment.js      in-app browser detection (camera hint)
 tests/                  node:test unit tests
 ```
 

@@ -23,6 +23,7 @@
 
   /* motion: fast ease-out for things that answer a tap */
   --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);   /* iOS-like sheet curve */
   --t-press: .16s;
   --t-move: .26s;
 }

@@ -50,9 +50,63 @@ h2, p { margin: 0; }
   padding-right: max(18px, env(safe-area-inset-right, 0px));
 }
 
+/* Phones: the squishy gets the whole screen; the rail becomes a bottom sheet
+   whose squishy row peeks out. Tap the handle or swipe up for everything else. */
+.sheet-handle { display: none; }
+
 @media (max-width: 820px) {
-  html, body { height: auto; }
-  .app { grid-template-columns: 1fr; height: auto; }
-  .stage { height: 58vh; min-height: 340px; }
-  .rail { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  :root { --peek: 152px; }
+  .app {
+    grid-template-columns: 1fr;
+    height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .stage { height: calc(100% - var(--peek) + 20px); }
+
+  .rail {
+    position: fixed;
+    z-index: 20;
+    left: 0; right: 0; bottom: 0;
+    height: min(84dvh, 760px);
+    gap: 22px;
+    padding-block: 0 calc(28px + env(safe-area-inset-bottom, 0px));
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, .1);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    transform: translateY(calc(100% - var(--peek) - env(safe-area-inset-bottom, 0px)));
+    transition: transform .5s var(--ease-drawer);
+  }
+  .rail[data-open="true"] { transform: none; overflow-y: auto; }
+
+  .sheet-handle {
+    all: unset;
+    display: grid;
+    place-items: center;
+    flex: none;
+    height: 26px;
+    margin-inline: -18px;
+    cursor: grab;
+    touch-action: none;
+  }
+  .sheet-handle span { width: 40px; height: 5px; border-radius: 999px; background: var(--line); transition: background-color .2s var(--ease-out); }
+  .sheet-handle:focus-visible span { background: var(--accent); }
+
+  /* the squishy picker becomes a swipeable row in the peek */
+  .sheet-peek { margin-top: -6px; }
+  #squishy-picker {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 152px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    margin-inline: -18px;
+    padding-inline: 18px;
+    scroll-padding-inline: 18px;
+  }
+  #squishy-picker::-webkit-scrollbar { display: none; }
+  #squishy-picker .card { scroll-snap-align: start; }
 }

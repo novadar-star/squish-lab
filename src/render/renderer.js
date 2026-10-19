@@ -27,7 +27,9 @@ export class Renderer {
     this.height = box.height;
     this.canvas.width = Math.round(box.width * this.dpr);
     this.canvas.height = Math.round(box.height * this.dpr);
-    this.radius = Math.min(box.width * 0.27, box.height * 0.3, 230);
+    // narrow screens give the squishy more of the width (the widest body, butter, still fits)
+    const widthShare = box.width < 600 ? 0.34 : 0.27;
+    this.radius = Math.min(box.width * widthShare, box.height * 0.3, 230);
     this.center = [box.width / 2, box.height / 2 + box.height * 0.03];
   }
 
