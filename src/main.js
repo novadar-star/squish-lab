@@ -19,6 +19,7 @@ import { SquishCounter, milestoneMessage } from './ui/counter.js';
 import { createToaster } from './ui/toast.js';
 import { inAppBrowser } from './ui/environment.js';
 import { bindSheet } from './ui/sheet.js';
+import { bindPanelToggle } from './ui/panel.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
@@ -151,8 +152,21 @@ $('share-button').addEventListener('click', async () => {
   if (result === 'failed') toast('Copying was blocked. Share the page link from your browser menu.', 3600);
 });
 
-// ---- phone bottom sheet ----
-bindSheet({ sheet: $('sheet'), handle: $('sheet-handle'), stage });
+// ---- options panel: phone bottom sheet, and collapsible for a full-screen squishy ----
+const setSheetOpen = bindSheet({ sheet: $('sheet'), handle: $('sheet-handle'), stage });
+bindPanelToggle({
+  app: document.querySelector('.app'),
+  rail: $('sheet'),
+  button: $('panel-toggle'),
+  handle: $('sheet-handle'),
+  initialOpen: settings.panelOpen,
+  onChange: (open) => {
+    settings.panelOpen = open;
+    if (!open) setSheetOpen(false);
+    uiClick(open);
+    persist();
+  },
+});
 
 // ---- input ----
 bindPointerInput(renderer.canvas, squishy, (x, y) => renderer.toLocal(x, y), startAudio);

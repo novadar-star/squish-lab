@@ -35,7 +35,7 @@
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
-  <div class="app">
+  <div class="app" data-panel="open">
     <section class="stage">
       <canvas id="stage-canvas" tabindex="0"
         aria-label="Squishy. Press and hold to squish, drag to knead, use two fingers to squeeze from both sides. Space bar also squishes."></canvas>
@@ -46,9 +46,14 @@
           <div class="subtitle" id="subtitle"></div>
           <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by Darla Nova</a>
         </div>
-        <div class="meters">
-          <div title="Squishes today">Today<b id="meter-squishes">0</b></div>
-          <div>Cracks/s<b id="meter-crunch">0</b></div>
+        <div class="hud-right">
+          <div class="meters">
+            <div title="Squishes today">Today<b id="meter-squishes">0</b></div>
+            <div>Cracks/s<b id="meter-crunch">0</b></div>
+          </div>
+          <button class="panel-toggle press" id="panel-toggle" type="button" aria-controls="sheet" aria-expanded="true" aria-label="Hide options (O)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-bar" d="M12.5 4v12" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-fill" d="M12.5 4.3h2.2a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2h-2.2Z" fill="currentColor"/></svg>
+          </button>
         </div>
       </div>
 
@@ -136,8 +141,16 @@
       </section>
 
       <footer class="rail-footer">
-        <span id="total-squishes"></span>
-        <a href="https://github.com/novadar-star/squish-lab" target="_blank" rel="noopener">How it's built</a>
+        <div class="footer-top">
+          <span class="footer-maker">Made by Darla Nova</span>
+          <span class="footer-count" id="total-squishes"></span>
+        </div>
+        <nav class="footer-links" aria-label="Darla Nova elsewhere">
+          <a href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Portfolio <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a href="https://www.linkedin.com/in/darla-nova" target="_blank" rel="noopener">LinkedIn <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a href="https://github.com/novadar-star" target="_blank" rel="noopener">GitHub <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a href="https://github.com/novadar-star/squish-lab" target="_blank" rel="noopener">Source code <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        </nav>
       </footer>
     </aside>
   </div>

@@ -12,6 +12,7 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
 - **Share links**: "Share this squishy" makes a link that opens your exact squishy, filling, color and look
 - **Squish counter** with milestone toasts, and a phone-first layout where the controls live in a swipe-up sheet
+- **Full-screen mode**: hide the options panel (button at top right, or press O) and the squishy takes the whole screen
 
 No framework, no build step, no dependencies. Plain ES modules and the Web Audio API.
 
@@ -91,6 +92,7 @@ src/
     share.js            share links (encode/decode the URL hash)
     counter.js          squishes today / all-time, milestones
     sheet.js            phone bottom sheet
+    panel.js            collapse/expand the options panel
     toast.js            one-line notices
     environment.js      in-app browser detection (camera hint)
 tests/                  node:test unit tests

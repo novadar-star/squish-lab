@@ -12,7 +12,15 @@ body {
 [hidden] { display: none !important; }
 h2, p { margin: 0; }
 
-.app { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  overflow: hidden;
+  transition: grid-template-columns .5s var(--ease-drawer);
+}
+/* collapsed: the panel slides out and the stage takes the full width */
+.app[data-panel="closed"] { grid-template-columns: minmax(0, 1fr) 0px; }
 
 /* Registered so the tint can crossfade when the squishy's color changes */
 @property --tint { syntax: '<color>'; inherits: true; initial-value: #f7c6d4; }
@@ -39,6 +47,8 @@ h2, p { margin: 0; }
 }
 
 .rail {
+  width: 372px;
+  min-width: 372px;
   overflow-y: auto;
   border-left: 1px solid var(--line);
   background: var(--panel);
@@ -80,6 +90,14 @@ h2, p { margin: 0; }
     transition: transform .5s var(--ease-drawer);
   }
   .rail[data-open="true"] { transform: none; overflow-y: auto; }
+  .rail { width: auto; min-width: 0; }
+
+  /* collapsed on a phone: the sheet drops away and leaves only its handle */
+  .app[data-panel="closed"] { grid-template-columns: 1fr; }
+  .app[data-panel="closed"] .stage { height: 100%; }
+  .app[data-panel="closed"] .rail { transform: translateY(calc(100% - 30px - env(safe-area-inset-bottom, 0px))); }
+  .app[data-panel="closed"] .share { bottom: 46px; }
+  .app[data-panel="closed"] .hint { bottom: 100px; }
 
   .sheet-handle {
     all: unset;

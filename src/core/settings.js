@@ -10,6 +10,7 @@ export const DEFAULTS = {
   color: SQUISHIES[DEFAULT_SQUISHY].color,
   face: false,
   slowRise: 0.55,        // 0 = snappy, 1 = very slow (see riseScaleFor)
+  panelOpen: true,       // options panel shown or collapsed for a full-screen squishy
   volume: 0.8,
   haptics: true,
   uiClicks: true,
