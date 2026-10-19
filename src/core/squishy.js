@@ -48,6 +48,14 @@ export class Squishy {
   setType(type) {
     this.type = type;
     this.shape = makeShape(type.shape, this.n);
+    // how far the outline reaches horizontally and vertically, in units of R (for fitting it on screen)
+    let x = 0, y = 0;
+    for (let i = 0; i < this.n; i++) {
+      const a = (i / this.n) * TAU;
+      x = Math.max(x, Math.abs(Math.cos(a)) * this.shape[i]);
+      y = Math.max(y, Math.abs(Math.sin(a)) * this.shape[i]);
+    }
+    this.extent = { x, y: y + (type.crown ?? 0) };
     this.wear.skin = 1;
     this.cracks = [];
   }
@@ -195,7 +203,7 @@ export class Squishy {
       segs.push([x, y]);
     }
     this.cracks.push({ segs, life: 1 });
-    if (this.cracks.length > 90) this.cracks.shift();
+    if (this.cracks.length > 45) this.cracks.shift();
   }
 
   /**

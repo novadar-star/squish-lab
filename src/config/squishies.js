@@ -10,6 +10,7 @@
  * size    – how big it is relative to the stage; smaller bodies also sound higher-pitched
  * finish  – surface shine, multiplied with the filling's gloss (powdery mochi < icing)
  * soft    – how deep a finger sinks in, multiplied with the filling's softness
+ * crown   – extra height drawn above the outline (strawberry leaves), in units of R
  * snd     – the body's sound:
  *   lp            tone cutoff (Hz), duller bodies get lower values
  *   pf, pq, pg    body resonance (peaking filter freq, Q, gain dB)
@@ -63,7 +64,7 @@ export const SQUISHIES = {
   berry: {
     name: 'Strawberry', desc: 'juicy, seedy', color: '#e9455a',
     size: 0.88, finish: 1.15, soft: 0.95,
-    shape: { kind: 'berry' },
+    shape: { kind: 'berry' }, crown: 0.32,
     rise: 8, k: 1, z: 1, deco: 'berry', face: { y: -0.1, s: 0.85 },
     snd: {
       lp: 7000, pf: 520, pq: 2, pg: 3, sqMul: 1.7, layer: 'juice',

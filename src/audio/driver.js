@@ -74,7 +74,7 @@ export class SoundDriver {
         const intensity = Math.min(1, 0.35 + work * 0.45) * (0.35 + 0.65 * wear.coat);
         voices.crack(e, sq, intensity);
         this.#crunched(intensity);
-        if (f.tex === 'wax') sq.addCrack();
+        if (f.tex === 'wax' && Math.random() < 0.35) sq.addCrack(); // a few visible cracks, not a tangle
         wear.coat = Math.max(f.minCoat, wear.coat - f.wear * (1 + Math.min(work, 1)));
       }
     }

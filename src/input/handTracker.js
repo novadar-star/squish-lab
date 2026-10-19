@@ -57,7 +57,7 @@ export class HandTracker {
       this.landmarker ??= await this.#loadModel();
     } catch {
       this.stop();
-      this.onStatus("Hand tracking didn't load. Check your connection and try again.", true);
+      this.onStatus('Hand tracking didn’t load. Check your connection and try again.', true);
       return false;
     }
     this.active = true;

@@ -14,7 +14,7 @@ import { bindToggle, bindSegmented } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
 import { renderCameraStatus, renderHands } from './ui/panels.js';
 import { buzz, hapticsSupported } from './ui/haptics.js';
-import { decodeShare, shareSquishy } from './ui/share.js';
+import { decodeShare, encodeShare, shareSquishy } from './ui/share.js';
 import { SquishCounter, milestoneMessage } from './ui/counter.js';
 import { createToaster } from './ui/toast.js';
 import { inAppBrowser } from './ui/environment.js';
@@ -27,15 +27,19 @@ const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame r
 
 // ---- state ----
 const settings = loadSettings();
-const persist = () => saveSettings(settings);
+/** Saves preferences and keeps the URL in sync, so the address bar always links to this exact squishy. */
+const persist = () => {
+  saveSettings(settings);
+  history.replaceState(null, '', `${location.pathname}${location.search}#${encodeShare(settings)}`);
+};
 
-// a shared link (#s=berry&f=vaseline…) opens that exact squishy
-const shared = decodeShare(location.hash, { squishies: SQUISHIES, fillings: FILLINGS });
-if (shared) {
-  Object.assign(settings, shared);
-  if (!shared.color) settings.color = SQUISHIES[settings.type].color;
-  persist();
-  history.replaceState(null, '', location.pathname + location.search); // later changes shouldn't look like the shared one
+// a link (#s=berry&f=vaseline…) opens that exact squishy
+const fromLink = decodeShare(location.hash, { squishies: SQUISHIES, fillings: FILLINGS });
+// it's "shared" only if it differs from what this visitor last had (a reload of your own link isn't)
+const shared = fromLink && (fromLink.type !== settings.type || fromLink.filling !== settings.filling) ? fromLink : null;
+if (fromLink) {
+  Object.assign(settings, fromLink);
+  if (!fromLink.color) settings.color = SQUISHIES[settings.type].color;
 }
 const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
 const audio = new AudioEngine();
@@ -56,7 +60,8 @@ function startAudio() {
   startScreen.classList.add('gone');
 }
 if (shared) {
-  $('start-title').textContent = `Squish this ${SQUISHIES[settings.type].name.toLowerCase()}`;
+  const titleCase = (s) => s.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+  $('start-title').textContent = `Squish This ${titleCase(SQUISHIES[settings.type].name)}`;
   startScreen.querySelector('.start-sub').textContent = 'Shared with you. Turn your sound on';
 }
 $('start-button').addEventListener('click', () => {
@@ -159,7 +164,7 @@ $('share-button').addEventListener('click', async () => {
   const label = `${squishy.type.name.toLowerCase()} with ${squishy.filling.name.toLowerCase()}`;
   const result = await shareSquishy(settings, label);
   if (result === 'copied') toast('Link copied');
-  if (result === 'failed') toast("Couldn't copy the link");
+  if (result === 'failed') toast('Couldn’t copy. Copy the link from the address bar.', 3600);
 });
 
 // ---- options panel: phone bottom sheet, and collapsible for a full-screen squishy ----
@@ -185,7 +190,7 @@ const handEls = { Left: $('hand-left'), Right: $('hand-right') };
 const inApp = inAppBrowser();
 if (inApp) {
   $('camera-inapp').hidden = false;
-  $('camera-inapp').textContent = `The camera doesn't work in ${inApp}. Open this page in Chrome or Safari.`;
+  $('camera-inapp').textContent = `The camera doesn’t work in ${inApp}. Open this page in Chrome or Safari.`;
 }
 const tracker = new HandTracker({
   video: $('camera-video'),
@@ -203,7 +208,7 @@ $('camera-button').addEventListener('click', async () => {
     tracker.stop();
     $('camera-preview').classList.remove('open');
     $('hands').hidden = true;
-    button.textContent = 'Turn on camera';
+    button.textContent = 'Turn On Camera';
     renderCameraStatus($('camera-status'), '');
     return;
   }
@@ -213,7 +218,7 @@ $('camera-button').addEventListener('click', async () => {
   button.disabled = false;
   if (!ok) { $('camera-preview').classList.remove('open'); return; }
   $('hands').hidden = false;
-  button.textContent = 'Turn off camera';
+  button.textContent = 'Turn Off Camera';
 });
 
 // ---- loop ----
@@ -226,7 +231,8 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  squishy.R = renderer.radius * (squishy.type.size ?? 1);
+  renderer.tick(dt);
+  squishy.R = renderer.fit(squishy.type, squishy.extent);
   const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
   for (let i = 0; i < steps; i++) squishy.step(dt / steps);
   if (dt > 0) sound.update(dt);

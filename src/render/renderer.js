@@ -16,12 +16,22 @@ export class Renderer {
     this.dpr = 1;
     this.radius = 100;
     this.center = [0, 0];
+    this.target = null;   // where radius/center/space are heading after a resize
+    this.space = [100, 100];
+    this.box = { left: 0, top: 0 };
     new ResizeObserver(() => this.resize()).observe(canvas);
+    window.addEventListener('scroll', () => this.#measure(), { passive: true });
     this.resize();
   }
 
-  resize() {
+  #measure() {
     const box = this.canvas.getBoundingClientRect();
+    this.box = { left: box.left, top: box.top };
+    return box;
+  }
+
+  resize() {
+    const box = this.#measure();
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.width = box.width;
     this.height = box.height;
@@ -29,14 +39,36 @@ export class Renderer {
     this.canvas.height = Math.round(box.height * this.dpr);
     // narrow screens give the squishy more of the width (the widest body, butter, still fits)
     const widthShare = box.width < 600 ? 0.34 : 0.27;
-    this.radius = Math.min(box.width * widthShare, box.height * 0.32, 320);
-    this.center = [box.width / 2, box.height / 2 + box.height * 0.03];
+    // fit between the title/meters at the top and the buttons/hint at the bottom
+    const top = 104, bottom = 112, room = Math.max(120, box.height - top - bottom);
+    const radius = Math.min(box.width * widthShare, (room / 2) * 0.95, 320);
+    const center = [box.width / 2, top + room / 2];
+    const space = [box.width / 2 - 16, room / 2];       // half-width and half-height a squishy may fill
+    const first = !this.target;
+    this.target = { radius, center, space };
+    if (first || matchMedia('(prefers-reduced-motion: reduce)').matches) Object.assign(this, { radius, center, space });
   }
 
-  /** Canvas-relative point from a pointer event, in squishy space (origin at center). */
+  /**
+   * The squishy's rest radius: its own size, shrunk if its real outline would run into the
+   * labels or buttons. 0.86 leaves room for the squash-and-bulge when pressed.
+   */
+  fit(type, extent) {
+    return Math.min(this.radius * (type.size ?? 1), (this.space[0] * 0.86) / extent.x, (this.space[1] * 0.86) / extent.y);
+  }
+
+  /** Eases size and position toward the latest layout, so a resize glides instead of jumping. */
+  tick(dt) {
+    if (!this.target) return;
+    const k = 1 - Math.exp(-dt * 9);
+    this.radius += (this.target.radius - this.radius) * k;
+    this.center = this.center.map((v, i) => v + (this.target.center[i] - v) * k);
+    this.space = this.space.map((v, i) => v + (this.target.space[i] - v) * k);
+  }
+
+  /** Canvas-relative point from a pointer event, in squishy space (origin at center). No layout reads here. */
   toLocal(clientX, clientY) {
-    const box = this.canvas.getBoundingClientRect();
-    return [clientX - box.left - this.center[0], clientY - box.top - this.center[1]];
+    return [clientX - this.box.left - this.center[0], clientY - this.box.top - this.center[1]];
   }
 
   /**

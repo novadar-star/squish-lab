@@ -35,6 +35,7 @@
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
+  <a class="skip" href="#sheet">Skip to Options</a>
   <div class="app" data-panel="open">
     <section class="stage">
       <canvas id="stage-canvas" tabindex="0"
@@ -42,9 +43,9 @@
 
       <div class="hud">
         <div class="hud-title">
-          <div class="wordmark" id="wordmark">Squish Lab</div>
+          <h1 class="wordmark" id="wordmark" translate="no">Squish Lab</h1>
           <div class="subtitle" id="subtitle"></div>
-          <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by Darla Nova</a>
+          <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by <span translate="no">Darla Nova</span></a>
         </div>
         <div class="hud-right">
           <div class="meters">
@@ -71,7 +72,7 @@
         </button>
       </div>
 
-      <div class="camera-preview" id="camera-preview">
+      <div class="camera-preview" id="camera-preview" aria-hidden="true">
         <video id="camera-video" playsinline muted></video>
         <canvas id="camera-overlay"></canvas>
       </div>
@@ -79,7 +80,7 @@
       <div class="start" id="start">
         <button class="start-button" id="start-button" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span class="start-title" id="start-title">Tap to squish</span>
+          <span class="start-title" id="start-title">Tap to Squish</span>
           <span class="start-sub">Turn your sound on</span>
         </button>
       </div>
@@ -102,9 +103,9 @@
 
       <section class="group">
         <h2 class="label">Camera</h2>
-        <button class="btn primary press" id="camera-button" type="button">Turn on camera</button>
+        <button class="btn primary press" id="camera-button" type="button">Turn On Camera</button>
         <div class="status" id="camera-inapp" hidden></div>
-        <div class="status" id="camera-status" hidden></div>
+        <div class="status" id="camera-status" role="status" aria-live="polite" hidden></div>
         <div class="hands" id="hands" hidden>
           <div class="hand" id="hand-left" data-seen="false"><b>Left <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>
           <div class="hand" id="hand-right" data-seen="false"><b>Right <span>0%</span></b><div class="meter"><i style="transform:scaleX(0)"></i></div></div>

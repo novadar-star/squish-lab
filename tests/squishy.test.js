@@ -107,3 +107,10 @@ test('cracks fade away once the coat has healed', () => {
   for (let t = 0; t < 3; t += 1 / 60) s.fadeCracks(1 / 60);
   assert.equal(s.cracks.length, 0);
 });
+
+test('each squishy knows its real outline extent for fitting on screen', () => {
+  const butter = make('butter'), berry = make('berry'), mochi = make('mochi');
+  assert.ok(butter.extent.x > butter.extent.y, 'butter is wide');
+  assert.ok(berry.extent.y > berry.extent.x, 'berry is tall, crown included');
+  assert.ok(Math.abs(mochi.extent.x - mochi.extent.y) < 0.2, 'mochi is roundish');
+});
