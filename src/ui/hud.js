@@ -10,8 +10,6 @@ export class Hud {
     this.lastUpdate = 0;
   }
 
-  setSubtitle(text) { this.subtitle.textContent = text; }
-
   dismissHint() { this.hint.classList.add('gone'); }
 
   /** The wordmark squishes along with the squishy. Called every frame. */

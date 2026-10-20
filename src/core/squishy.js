@@ -128,6 +128,14 @@ export class Squishy {
 
   isHeld(id) { return !!this.contacts.get(id)?.held; }
 
+  /** True when nothing is moving: no contacts, and the body and outline have come to rest. */
+  get settled() {
+    if (this.contacts.size || Math.abs(this.squash) > 0.002 || Math.abs(this.squashVel) > 0.01) return false;
+    if (Math.abs(this.centerVel.x) + Math.abs(this.centerVel.y) > 0.05) return false;
+    for (let i = 0; i < this.n; i++) if (Math.abs(this.offsets[i]) > 0.05 || Math.abs(this.velocity[i]) > 0.5) return false;
+    return true;
+  }
+
   get anyHeld() {
     for (const c of this.contacts.values()) if (c.held) return true;
     return false;

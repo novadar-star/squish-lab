@@ -14,6 +14,20 @@ const LOST_AFTER_MS = 250;     // how long a hand can drop out before it lets go
 const FIST_CURL = 0.95;        // fingertip-to-wrist distance (in palm lengths) of a closed fist
 const OPEN_CURL = 1.85;        // ...and of a relaxed open hand
 
+/** Says what actually went wrong with the camera, and what to do about it. */
+export function cameraErrorMessage(e, secure = globalThis.isSecureContext !== false) {
+  if (!secure || e?.message === 'unsupported') return 'This browser can’t use the camera here. Open the page in Chrome or Safari.';
+  switch (e?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError': return 'Camera access is blocked. Allow it in your browser’s site settings, then try again.';
+    case 'NotFoundError':
+    case 'OverconstrainedError': return 'No camera found on this device.';
+    case 'NotReadableError':
+    case 'AbortError': return 'The camera is busy in another app. Close it and try again.';
+    default: return 'The camera didn’t start. Try again.';
+  }
+}
+
 const newHand = () => ({ seen: false, grip: 0, x: 0, y: 0, openRef: OPEN_CURL, lastSeen: 0 });
 
 /**
@@ -46,8 +60,8 @@ export class HandTracker {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
-    } catch {
-      this.onStatus('Camera blocked. Allow camera access in your browser settings, then try again.', true);
+    } catch (e) {
+      this.onStatus(cameraErrorMessage(e), true);
       return false;
     }
     this.video.srcObject = this.stream;

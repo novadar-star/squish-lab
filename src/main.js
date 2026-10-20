@@ -25,6 +25,7 @@ import { VisitorCounter, formatSerial } from './ui/visitors.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---- state ----
 const settings = loadSettings();
@@ -44,6 +45,7 @@ if (fromLink) {
 }
 const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]);
 const audio = new AudioEngine();
+audio.setMuted(settings.muted);
 audio.setBody(squishy.type);
 const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
 const renderer = new Renderer($('stage-canvas'));
@@ -60,7 +62,7 @@ const visitors = new VisitorCounter({
 });
 visitors.start();
 
-// ---- start screen: phones start muted, so one deliberate tap unlocks sound ----
+// ---- start: browsers need a tap before sound can play; that tap is also the first squish ----
 const startScreen = $('start');
 let started = false;
 function startAudio() {
@@ -72,18 +74,25 @@ function startAudio() {
 if (shared) {
   const titleCase = (s) => s.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
   $('start-title').textContent = `Squish This ${titleCase(SQUISHIES[settings.type].name)}`;
-  startScreen.querySelector('.start-sub').textContent = 'Shared with you. Turn your sound on';
+  startScreen.querySelector('.start-sub').textContent = 'Shared with you';
 }
-$('start-button').addEventListener('click', () => {
+// any other button counts as the first tap too (it unlocks sound and clears the start chip)
+document.addEventListener('click', (e) => {
+  if (!started && e.target.closest('button, a') && !e.target.closest('#start')) startAudio();
+}, { capture: true });
+startScreen.addEventListener('click', (e) => {
   startAudio();
-  preview(450, 0.9); // the first sound comes right away
+  // squish where they tapped (or the middle, from the keyboard), so the first touch already feels like the toy
+  const [x, y] = e.detail ? renderer.toLocal(e.clientX, e.clientY) : [0, 0];
+  squishy.press('tap', x, y, 0.95);
+  setTimeout(() => squishy.release('tap'), 240);
   renderer.canvas.focus({ preventScroll: true });
 });
 
 // every real squish counts (previews don't)
 squishy.on('press', (c) => {
   if (c.id === 'preview') return;
-  hud.dismissHint();
+  if (c.id !== 'tap') hud.dismissHint(); // the hint shows after the first tap and leaves on the next squish
   visitors.add();
   const milestone = counter.add();
   if (milestone) toast(milestoneMessage(milestone), 3200);
@@ -98,8 +107,12 @@ function preview(ms, pressure) {
 }
 
 function syncLabels() {
-  hud.setSubtitle(`${squishy.type.name}, ${squishy.filling.name.toLowerCase()}`);
-  $('face-toggle').disabled = !squishy.type.face;
+  $('chip-type').firstElementChild.textContent = squishy.type.name;
+  $('chip-filling').firstElementChild.textContent = squishy.filling.name.toLowerCase();
+  $('chip-type').setAttribute('aria-label', `Squishy: ${squishy.type.name}. Change squishy`);
+  $('chip-filling').setAttribute('aria-label', `Filling: ${squishy.filling.name}. Change filling`);
+  // squishies without a face (cat paw, dice) hide the option instead of showing a dead switch
+  $('face-toggle').closest('.row').hidden = !squishy.type.face;
 }
 
 // ---- pickers ----
@@ -180,7 +193,7 @@ $('share-button').addEventListener('click', async () => {
 
 // ---- options panel: phone bottom sheet, and collapsible for a full-screen squishy ----
 const setSheetOpen = bindSheet({ sheet: $('sheet'), handle: $('sheet-handle'), stage });
-bindPanelToggle({
+const setPanelOpen = bindPanelToggle({
   app: document.querySelector('.app'),
   rail: $('sheet'),
   button: $('panel-toggle'),
@@ -192,6 +205,41 @@ bindPanelToggle({
     uiClick(open);
     persist();
   },
+});
+
+// "Mochi with wax coat": each part opens its picker, so fillings are one tap away on phones too
+const PHONE = matchMedia('(max-width: 820px)');
+for (const chip of [$('chip-type'), $('chip-filling')]) {
+  chip.addEventListener('click', () => {
+    startAudio();
+    const section = $(chip.dataset.section);
+    setPanelOpen(true);
+    if (PHONE.matches) setSheetOpen(true);
+    // wait for the panel/sheet to start moving, then bring the section into view and flag it
+    requestAnimationFrame(() => {
+      section.scrollIntoView({ block: 'start', behavior: REDUCED.matches ? 'auto' : 'smooth' });
+      section.classList.remove('flash'); void section.offsetWidth; section.classList.add('flash');
+      section.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
+  });
+}
+
+// ---- sound on/off (M) ----
+const soundButton = $('sound-toggle');
+function setMuted(muted) {
+  settings.muted = muted;
+  audio.setMuted(muted);
+  soundButton.setAttribute('aria-pressed', String(muted));
+  const label = muted ? 'Unmute sound (M)' : 'Mute sound (M)';
+  soundButton.setAttribute('aria-label', label);
+  soundButton.title = label;
+  persist();
+}
+soundButton.addEventListener('click', () => { startAudio(); setMuted(!settings.muted); });
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+  setMuted(!settings.muted);
 });
 
 // ---- input ----
@@ -232,6 +280,16 @@ $('camera-button').addEventListener('click', async () => {
   button.textContent = 'Turn Off Camera';
 });
 
+// ---- keep the squishy clear of the title and buttons, whatever their size (long names wrap on small phones) ----
+function measureInsets() {
+  const st = stage.getBoundingClientRect();
+  const title = document.querySelector('.hud-title').getBoundingClientRect();
+  const lowest = Math.min(document.querySelector('.actions').getBoundingClientRect().top, $('hint').getBoundingClientRect().top);
+  renderer.setInsets(title.bottom - st.top + 12, st.bottom - lowest + 12);
+}
+new ResizeObserver(measureInsets).observe(stage);
+new ResizeObserver(measureInsets).observe(document.querySelector('.hud-title'));
+
 // ---- loop ----
 let accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
@@ -239,9 +297,25 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 let last = performance.now();
+let frameCount = 0, dirty = true;
+const markDirty = () => { dirty = true; };
+['click', 'input', 'resize'].forEach((type) => window.addEventListener(type, markDirty, { passive: true }));
+REDUCED.addEventListener?.('change', markDirty);
+
+/**
+ * Drawing is the expensive part. When the squishy is at rest it only breathes, so draw at
+ * half rate; with reduced motion it doesn't breathe at all, so don't redraw until something changes.
+ */
+function shouldDraw() {
+  if (dirty || tracker.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
+  if (REDUCED.matches) return false;
+  return frameCount % 2 === 0;
+}
+
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  frameCount++;
   renderer.tick(dt);
   squishy.R = renderer.fit(squishy.type, squishy.extent);
   const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
@@ -249,8 +323,11 @@ function frame(now) {
   if (dt > 0) sound.update(dt);
   squishy.fadeCracks(dt);
 
-  const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color };
-  renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
+  if (renderer.moving) dirty = true;
+  if (shouldDraw()) {
+    const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches };
+    renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
+  }
 
   hud.squish(squishy.squash);
   hud.update(now, { today: counter.today });
@@ -262,4 +339,5 @@ markSelected(typeList, settings.type);
 markSelected(fillingList, settings.filling);
 setColor(settings.color);
 syncLabels();
+setMuted(settings.muted);
 requestAnimationFrame(frame);

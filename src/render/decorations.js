@@ -125,10 +125,11 @@ function donut(f) {
     }
   }
   for (const s of TEXTURES.sprinkles) {
-    const [x, y] = f.polar(s.t, s.r);
+    const [x, y] = f.polar(s.t, s.r), k = f.squeeze([x, y]);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(s.a);
+    ctx.scale(k, k);
     ctx.fillStyle = s.c;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(-Rs * 0.04, -Rs * 0.011, Rs * 0.08, Rs * 0.022, Rs * 0.011);
@@ -142,14 +143,14 @@ function paw(f) {
   const { ctx, Rs, toon } = f;
   const pad = toon ? FIXED.pawPad : 'rgba(240,150,170,.95)';
   const stroke = () => { if (toon) { ctx.lineWidth = lineWidth(f); ctx.strokeStyle = f.ink(); ctx.stroke(); } };
-  const main = f.at(0, 0.22);
+  const main = f.at(0, 0.22), km = f.squeeze(main);
   ctx.beginPath();
-  ctx.ellipse(main[0], main[1], Rs * 0.36, Rs * 0.28, 0, 0, TAU);
+  ctx.ellipse(main[0], main[1], Rs * 0.36 * km, Rs * 0.28 * km, 0, 0, TAU);
   ctx.fillStyle = pad; ctx.fill(); stroke();
   for (const [x, y, s] of [[-0.52, -0.18, 0.15], [-0.2, -0.48, 0.16], [0.2, -0.48, 0.16], [0.52, -0.18, 0.15]]) {
-    const q = f.at(x, y);
+    const q = f.at(x, y), k = f.squeeze(q);
     ctx.beginPath();
-    ctx.ellipse(q[0], q[1], Rs * s, Rs * s * 1.15, x * 0.4, 0, TAU);
+    ctx.ellipse(q[0], q[1], Rs * s * k, Rs * s * 1.15 * k, x * 0.4, 0, TAU);
     ctx.fillStyle = pad; ctx.fill(); stroke();
     if (!toon) f.dot(q[0] - Rs * s * 0.3, q[1] - Rs * s * 0.4, Rs * s * 0.3, 'rgba(255,255,255,.45)');
   }
@@ -160,9 +161,10 @@ function berry(f) {
   const { ctx, Rs, toon } = f;
   for (const [x, y] of TEXTURES.seeds) {
     if (!f.inside(x, y)) continue;
-    const q = f.at(x, y);
+    const q = f.at(x, y), k = f.squeeze(q);
     ctx.save();
     ctx.translate(q[0], q[1]);
+    ctx.scale(k, k);
     ctx.beginPath();
     ctx.ellipse(0, 0, Rs * 0.022, Rs * 0.034, 0, 0, TAU);
     ctx.fillStyle = toon ? FIXED.seedToon : FIXED.seed;
@@ -180,8 +182,8 @@ function berry(f) {
 function cube(f) {
   const pip = f.toon ? f.ink() : f.col(-50, 0.85);
   for (const [x, y] of [[-0.42, -0.42], [0.42, -0.42], [0, 0], [-0.42, 0.42], [0.42, 0.42]]) {
-    const [px, py] = f.at(x, y);
-    f.dot(px, py, f.Rs * 0.1, pip);
+    const [px, py] = f.at(x, y), k = f.squeeze([px, py]);
+    f.dot(px, py, f.Rs * 0.1 * k, pip);
     if (!f.toon) f.dot(px + f.Rs * 0.02, py + f.Rs * 0.025, f.Rs * 0.06, 'rgba(255,255,255,.18)');
   }
 }

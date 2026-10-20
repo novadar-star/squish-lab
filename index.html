@@ -44,13 +44,21 @@
       <div class="hud">
         <div class="hud-title">
           <h1 class="wordmark" id="wordmark" translate="no">Squish Lab</h1>
-          <div class="subtitle" id="subtitle"></div>
+          <!-- what you're holding; each part opens its picker -->
+          <div class="subtitle" id="subtitle">
+            <button class="chip-link" id="chip-type" type="button" data-section="squishy-section"><span></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <span class="chip-joiner">with</span>
+            <button class="chip-link" id="chip-filling" type="button" data-section="filling-section"><span></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
           <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by <span translate="no">Darla Nova</span></a>
         </div>
         <div class="hud-right">
           <div class="meters">
             <div title="Your squishes today">Today<b id="meter-squishes">0</b></div>
           </div>
+          <button class="panel-toggle press" id="sound-toggle" type="button" aria-pressed="false" aria-label="Mute sound (M)" title="Mute sound (M)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 8v4h3l4 3.5v-11L6.5 8h-3Z" fill="currentColor"/><path class="sound-waves" d="M13 7.5a3.5 3.5 0 0 1 0 5M15.2 5.3a6.6 6.6 0 0 1 0 9.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="sound-off" d="m13.2 7.6 4.6 4.8m0-4.8-4.6 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
           <button class="panel-toggle press" id="panel-toggle" type="button" aria-controls="sheet" aria-expanded="true" aria-label="Hide options (O)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-bar" d="M12.5 4v12" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-fill" d="M12.5 4.3h2.2a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2h-2.2Z" fill="currentColor"/></svg>
           </button>
@@ -80,25 +88,27 @@
         <canvas id="camera-overlay"></canvas>
       </div>
 
-      <div class="start" id="start">
-        <button class="start-button" id="start-button" type="button">
+      <!-- First tap: unlocks audio (browsers require a tap) and is itself the first squish, right where you touched.
+           The squishy stays fully visible; only a small chip says what to do. -->
+      <button class="start" id="start" type="button" aria-label="Tap the squishy to start. Sound turns on.">
+        <span class="start-chip">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span class="start-title" id="start-title">Tap to Squish</span>
-          <span class="start-sub">Turn your sound on</span>
-        </button>
-      </div>
+          <span class="start-title" id="start-title">Tap the Squishy</span>
+          <span class="start-sub">Sound on</span>
+        </span>
+      </button>
     </section>
 
     <aside class="rail" id="sheet" data-open="false">
       <button class="sheet-handle" id="sheet-handle" type="button" aria-expanded="false" aria-controls="sheet" aria-label="Show options"><span></span></button>
 
-      <section class="group sheet-peek">
+      <section class="group sheet-peek" id="squishy-section">
         <h2 class="label">Squishy</h2>
         <div class="cards" id="squishy-picker"></div>
       </section>
 
 
-      <section class="group">
+      <section class="group" id="filling-section">
         <h2 class="label">Filling</h2>
         <div class="cards" id="filling-picker"></div>
       </section>

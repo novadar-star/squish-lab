@@ -5,12 +5,12 @@ import { TEXTURES } from './textures.js';
 /** Visual layers shared by every squishy: filling textures, cracks, face, dents, highlights. */
 
 export function drawShadow(f) {
-  const { ctx, C, Rs, squishy, toon } = f;
+  const { ctx, C, squishy, toon } = f;
   let width = 0;
   for (let i = 0; i < squishy.n; i++) width = Math.max(width, Math.abs(Math.cos((i / squishy.n) * TAU)) * squishy.shape[i]);
-  width *= Rs * 1.08;
+  width *= squishy.R * f.sx * 1.08;   // the contact shadow spreads as the body flattens
   ctx.save();
-  ctx.translate(C[0], C[1] + squishy.R * (0.18 - 0.04 * squishy.squash));
+  ctx.translate(C[0], C[1] + squishy.R * 0.18);
   ctx.scale(1, 0.32);
   const g = ctx.createRadialGradient(0, 0, width * 0.2, 0, 0, width);
   g.addColorStop(0, `rgba(10,30,25,${toon ? 0.22 : 0.28})`);
@@ -61,7 +61,7 @@ export function drawFillingTexture(f) {
   const { ctx, Rs, toon, filling, color, time } = f;
   if (filling.tex === 'beads') {
     for (const b of TEXTURES.beads) {
-      const [x, y] = f.polar(b.t, b.r), s = b.s * Rs;
+      const [x, y] = f.polar(b.t, b.r), s = b.s * Rs * f.squeeze([x, y]);
       f.dot(x, y, s, shade(color, b.d + 6, 0.9));
       if (toon) { ctx.lineWidth = 1; ctx.strokeStyle = shade(color, -35, 0.35); ctx.stroke(); }
       else f.dot(x - s * 0.3, y - s * 0.35, s * 0.35, 'rgba(255,255,255,.55)');
@@ -69,9 +69,9 @@ export function drawFillingTexture(f) {
   } else if (filling.tex === 'sugar') {
     for (const s of TEXTURES.sugar) {
       const [x, y] = f.polar(s.t, s.r);
-      const twinkle = 0.45 + 0.55 * Math.abs(Math.sin(time * 2 + s.tw));
+      const twinkle = f.still ? 0.75 : 0.45 + 0.55 * Math.abs(Math.sin(time * 2 + s.tw));
       ctx.fillStyle = `rgba(255,255,255,${(toon ? 0.75 : 0.65) * twinkle})`;
-      const z = s.s * Rs;
+      const z = s.s * Rs * f.squeeze([x, y]);
       ctx.fillRect(x - z / 2, y - z / 2, z, z);
     }
   } else if (filling.tex === 'jelly') {
@@ -171,7 +171,7 @@ function getPoreTile() {
  * The deeper the dent, the more foam texture and creasing shows through.
  */
 export function drawDents(f) {
-  const { ctx, C, Rs, toon, filling, scale, squishy } = f;
+  const { ctx, C, Rs, toon, filling, squishy } = f;
   const porous = 1 - 0.75 * f.gloss;        // glossy fillings hide the foam
   let pattern = null;
   if (!toon && porous > 0.2) {
@@ -181,15 +181,14 @@ export function drawDents(f) {
   }
   for (const c of squishy.contacts.values()) {
     if (c.depth < 0.01) continue;
-    const x = C[0] + c.x * scale, y = C[1] + c.y * scale, d = Math.min(1, c.depth);
+    const [x, y] = f.toCanvas(c.x, c.y), d = Math.min(1, c.depth);
     const r = Rs * (0.2 + 0.16 * d) * f.soft;
     if (toon) {
       ctx.beginPath(); ctx.arc(x, y, r * 0.75, Math.PI * 0.15, Math.PI * 0.85);
       ctx.lineWidth = Math.max(2, Rs * 0.022); ctx.strokeStyle = f.col(-45, 0.55 * d); ctx.lineCap = 'round'; ctx.stroke();
       ctx.beginPath(); ctx.ellipse(x, y + r * 0.12, r * 0.6, r * 0.35, 0, 0, TAU);
       ctx.fillStyle = f.col(-14, 0.35 * d); ctx.fill();
-      drawCreases(ctx, x, y, r, d, c.seed, f.col(-45, 0.45 * d), Math.max(1.5, Rs * 0.012));
-      continue;
+      continue; // cartoon dents stay clean: an arc and a soft shadow, no wrinkles
     }
     const g = ctx.createRadialGradient(x - r * 0.1, y - r * 0.15, 0, x, y, r);
     g.addColorStop(0, `rgba(0,0,0,${0.24 * d})`);
@@ -278,10 +277,10 @@ export function drawToonOutline(f) {
 
 /** Grip rings where each tracked hand is pressing. */
 export function drawHandCursors(f, hands, accent) {
-  const { ctx, C, Rs, scale } = f;
+  const { ctx, Rs } = f;
   for (const h of hands) {
     if (!h.seen) continue;
-    const x = C[0] + h.x * scale, y = C[1] + h.y * scale, r = Math.max(18, Rs * 0.15);
+    const [x, y] = f.toCanvas(h.x, h.y), r = Math.max(18, Rs * 0.15);
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
     ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * h.grip);

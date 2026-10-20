@@ -11,6 +11,7 @@ export const DEFAULTS = {
   face: false,
   panelOpen: true,       // options panel shown or collapsed for a full-screen squishy
   haptics: true,
+  muted: false,
 };
 
 /** Reads saved settings, falling back to defaults for anything missing or invalid. */

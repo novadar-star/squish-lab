@@ -11,6 +11,10 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents, with foam pores and creases showing inside each one
 - Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
 - **Shuffle**: one tap for a random squishy, filling and color
+- **Pressing reads as pressing**: the body flattens and spreads on its surface, and the art under your finger (pads, seeds, sprinkles, beads, face) is pulled in and compressed
+- **First tap is the first squish**: no blocking start screen; the tap that turns sound on squishes right where you touched
+- **Sound on/off** button (or press M), remembered between visits
+- The "Mochi with wax coat" line under the title opens the squishy or filling picker
 - **Share links**: "Share" makes a link that opens your exact squishy, filling, color and look
 - **Squish counter** with milestone toasts, and a phone-first layout where the controls live in a swipe-up sheet
 - **Full-screen mode**: hide the options panel (button at top right, or press O) and the squishy takes the whole screen

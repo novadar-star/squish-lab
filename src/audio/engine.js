@@ -15,6 +15,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.volume = 0.8;
+    this.muted = false;
     this.bodyTone = null;
     this.pitch = 1;      // smaller squishies sound higher (see setBody)
   }
@@ -34,7 +35,17 @@ export class AudioEngine {
 
   setVolume(v) {
     this.volume = v;
-    if (this.ctx) this.master.gain.setTargetAtTime(v * v, this.now, 0.03);
+    this.#applyGain();
+  }
+
+  /** Mutes everything, squish sounds and button clicks alike, with a short fade (no click on the cut). */
+  setMuted(muted) {
+    this.muted = muted;
+    this.#applyGain();
+  }
+
+  #applyGain() {
+    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * this.volume, this.now, 0.03);
   }
 
   /**
@@ -58,7 +69,7 @@ export class AudioEngine {
     this.ctx = ctx;
 
     this.master = ctx.createGain();
-    this.master.gain.value = this.volume * this.volume;
+    this.master.gain.value = this.muted ? 0 : this.volume * this.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
     comp.attack.value = 0.002; comp.release.value = 0.12;
