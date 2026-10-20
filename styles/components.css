@@ -124,6 +124,23 @@
 .panel-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .panel-toggle:hover { background: var(--chip-hover); } }
 
+/* ---------- packaging serial (the visitor count, quietly) ---------- */
+.serial {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(var(--actions-bottom) + 12px);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  opacity: .62;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity .25s var(--ease-out);
+}
+.stage:has(.camera-preview.open) .serial { opacity: 0; }   /* the camera preview sits in that corner */
+
 .camera-preview {
   position: absolute; bottom: 16px; right: max(16px, env(safe-area-inset-right, 0px));
   width: min(36%, 240px); max-width: 100%; aspect-ratio: 4 / 3;

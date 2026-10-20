@@ -1,6 +1,13 @@
 const SEEN_KEY = 'squishlab:visitor';
 const FLUSH_MS = 15000;
-export const SHOW_FROM = 50; // below this the public count stays hidden (no sad "3 visitors")
+
+/**
+ * The visitor count, dressed as a packaging serial: 7 → "00007", 1204 → "01204".
+ * Zero-padding makes small numbers read like an early edition rather than an empty site.
+ */
+export function formatSerial(n) {
+  return n < 100000 ? String(Math.max(0, Math.floor(n))).padStart(5, '0') : n.toLocaleString();
+}
 
 /**
  * Talks to /api/visit: counts this device once, sends squishes in batches,

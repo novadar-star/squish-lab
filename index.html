@@ -50,7 +50,6 @@
         <div class="hud-right">
           <div class="meters">
             <div title="Your squishes today">Today<b id="meter-squishes">0</b></div>
-            <div id="visitors-meter" title="People who have squished here" hidden>Visitors<b id="meter-visitors">0</b></div>
           </div>
           <button class="panel-toggle press" id="panel-toggle" type="button" aria-controls="sheet" aria-expanded="true" aria-label="Hide options (O)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-bar" d="M12.5 4v12" stroke="currentColor" stroke-width="1.6"/><path class="panel-toggle-fill" d="M12.5 4.3h2.2a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2h-2.2Z" fill="currentColor"/></svg>
@@ -59,6 +58,9 @@
       </div>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <!-- looks like a packaging serial; it's the visitor count (see api/visit.js) -->
+      <div class="serial" id="serial" translate="no" hidden></div>
 
       <div class="hint" id="hint"><strong>Hold</strong> to squish. Drag to knead.</div>
 

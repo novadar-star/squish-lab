@@ -68,3 +68,11 @@ test('the browser counter marks a device as seen only after a successful count',
   clearInterval(again.timer);
   assert.equal(totals.at(-1).visitors, 1, 'a returning device is not counted twice');
 });
+
+test('the visitor count reads like a packaging serial', async () => {
+  const { formatSerial } = await import('../src/ui/visitors.js');
+  assert.equal(formatSerial(7), '00007');
+  assert.equal(formatSerial(1204), '01204');
+  assert.equal(formatSerial(99999), '99999');
+  assert.equal(formatSerial(123456), (123456).toLocaleString());
+});

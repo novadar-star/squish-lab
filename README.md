@@ -31,7 +31,7 @@ The camera needs a secure origin: `localhost` or `https`. Deploying to Vercel or
 ## Visitor counter
 
 `api/visit.js` is a Vercel Function that counts visitors (once per device) and total squishes in Upstash Redis.
-The count appears in the top-right meters once it passes 50 people. Until storage is connected the
+It is shown in the stage corner disguised as a packaging serial, "No. 01204". To see the exact numbers, open `/api/visit`. Until storage is connected the
 endpoint answers `{ "connected": false }` and the counter stays hidden.
 
 To connect it: Vercel project → **Storage** → **Create Database** → **Upstash for Redis** (free) → connect it to
