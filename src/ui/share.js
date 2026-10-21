@@ -8,7 +8,7 @@
 export function encodeShare({ type, filling, color, look, face }) {
   const p = new URLSearchParams({ s: type, f: filling, c: color.replace('#', '') });
   if (look === 'toon') p.set('l', 'toon');
-  if (face) p.set('face', '1');
+  p.set('face', face ? '1' : '0');
   return p.toString();
 }
 
@@ -25,7 +25,8 @@ export function decodeShare(hash, { squishies, fillings }) {
   if (!out.type && !out.filling) return null; // nothing usable: ignore the hash
   if (/^[0-9a-f]{6}$/i.test(p.get('c') || '')) out.color = '#' + p.get('c').toLowerCase();
   out.look = p.get('l') === 'toon' ? 'toon' : 'real';
-  out.face = p.get('face') === '1';
+  // older links only wrote face=1; no face param leaves the visitor's own setting (faces are on by default)
+  if (p.has('face')) out.face = p.get('face') === '1';
   return out;
 }
 

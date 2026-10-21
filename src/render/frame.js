@@ -79,7 +79,7 @@ export function createFrame(ctx, squishy, look, time) {
 
   const f = {
     ctx, squishy, type, filling, time, scale, sx, sy, C, Rs, holeR, radii, points, toCanvas,
-    toon: look.toon, face: look.face, color: look.color, still: !!look.still, bodyHex,
+    toon: look.toon, face: look.face, mood: look.mood ?? null, color: look.color, still: !!look.still, bodyHex,
     gloss: Math.min(1, filling.gloss * (type.finish ?? 1)),   // surface shine: filling × body finish
     soft,                                                     // how big a dent looks
 

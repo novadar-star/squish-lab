@@ -2,17 +2,25 @@ import { TAU } from '../core/math.js';
 import { makeShape } from '../core/shape.js';
 import { FIXED } from '../config/palette.js';
 import { shade } from './color.js';
+import { drawExpression } from './expression.js';
 
-const SIZE = 38;
 const RES = 64;
 
-/** Small static preview of a squishy for its picker card. */
-export function drawThumbnail(canvas, type) {
+/**
+ * Small static preview of a squishy: picker cards, and the shelf portraits.
+ * @param opts.size        CSS pixels (square)
+ * @param opts.color       body color (defaults to the squishy's own)
+ * @param opts.expr        a face expression to draw (characters/roster.js), or none
+ * @param opts.silhouette  a flat shape in this color, for characters not found yet
+ */
+export function drawThumbnail(canvas, type, { size = 38, color = type.color, expr = null, silhouette = null } = {}) {
+  const SIZE = 38; // geometry is laid out in a 38px box…
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = SIZE * dpr;
-  canvas.height = SIZE * dpr;
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
   const g = canvas.getContext('2d');
   g.scale(dpr, dpr);
+  g.scale(size / SIZE, size / SIZE); // …and scaled to the requested size
 
   const shape = makeShape(type.shape, RES);
   let extent = 0;
@@ -30,9 +38,10 @@ export function drawThumbnail(canvas, type) {
   }
   g.closePath();
   if (type.hole) { g.moveTo(cx + r * type.hole, cy); g.arc(cx, cy, r * type.hole, 0, TAU, true); }
+  if (silhouette) { g.fillStyle = silhouette; g.fill('evenodd'); return; }
   const fill = g.createRadialGradient(cx - r * 0.35, cy - r * 0.4, 1, cx, cy, r * 1.4);
-  fill.addColorStop(0, shade(type.color, 14));
-  fill.addColorStop(1, shade(type.color, -20));
+  fill.addColorStop(0, shade(color, 14));
+  fill.addColorStop(1, shade(color, -20));
   g.fillStyle = fill;
   g.fill('evenodd');
 
@@ -48,8 +57,13 @@ export function drawThumbnail(canvas, type) {
       g.fillStyle = FIXED.wrapperInk; g.fillRect(cx - r * 1.5, cy + r * 0.24, r * 3, 1.2);
       break;
     case 'cube':
-      for (const [x, y] of [[-0.4, -0.4], [0.4, -0.4], [0, 0], [-0.4, 0.4], [0.4, 0.4]]) blob(cx + x * r, cy + y * r, 1.6, 1.6, shade(type.color, -45));
+      for (const [x, y] of [[-0.4, -0.4], [0.4, -0.4], [0, 0], [-0.4, 0.4], [0.4, 0.4]]) blob(cx + x * r, cy + y * r, 1.6, 1.6, shade(color, -45));
       break;
+  }
+  if (expr && type.face) {
+    g.save();
+    drawExpression(g, { x: cx, y: cy + type.face.y * r, u: r * type.face.s, ink: shade(color, -58), toon: false, expr, minLine: 0.95 });
+    g.restore();
   }
   g.save();
   g.translate(cx - r * 0.35, cy - r * 0.45);

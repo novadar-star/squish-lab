@@ -53,9 +53,10 @@
           <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by <span translate="no">Darla Nova</span></a>
         </div>
         <div class="hud-right">
-          <div class="meters">
-            <div title="Your squishes today">Today<b id="meter-squishes">0</b></div>
-          </div>
+          <button class="shelf-button press" id="shelf-button" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="6.6" cy="10" rx="3.6" ry="3" fill="currentColor"/><path d="M11 13v-2.6a3 3 0 0 1 3-3h.4a3 3 0 0 1 3 3V13Z" fill="currentColor"/><path d="M2 14.6h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <b id="shelf-count">0/8</b>
+          </button>
           <button class="panel-toggle press" id="sound-toggle" type="button" aria-pressed="false" aria-label="Mute sound (M)" title="Mute sound (M)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 8v4h3l4 3.5v-11L6.5 8h-3Z" fill="currentColor"/><path class="sound-waves" d="M13 7.5a3.5 3.5 0 0 1 0 5M15.2 5.3a6.6 6.6 0 0 1 0 9.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="sound-off" d="m13.2 7.6 4.6 4.8m0-4.8-4.6 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </button>
@@ -72,6 +73,14 @@
 
       <div class="hint" id="hint"><strong>Hold</strong> to squish. Drag to knead.</div>
 
+      <!-- the name plate under a character: who it is, and squishes left to befriend it -->
+      <div class="nameplate" id="nameplate" hidden>
+        <button class="plate press" id="plate-open" type="button">
+          <span class="plate-name"></span><span class="plate-arch"></span><span class="plate-dots" role="img"></span>
+        </button>
+        <button class="plate-back press" id="plate-back" type="button" hidden>Back to yours</button>
+      </div>
+
       <div class="actions">
         <button class="pill press record" id="record-button" type="button" aria-pressed="false" hidden>
           <span class="rec-dot" aria-hidden="true"></span><span class="rec-label">Record</span>
@@ -85,6 +94,18 @@
           Share
         </button>
       </div>
+
+      <dialog class="shelf" id="shelf" aria-labelledby="shelf-title">
+        <header class="shelf-head">
+          <h2 id="shelf-title">Shelf</h2>
+          <span class="shelf-progress" id="shelf-progress"></span>
+          <button class="shelf-close press" type="button" data-close aria-label="Close shelf">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </header>
+        <div class="shelf-grid" id="shelf-grid"></div>
+        <section class="profile" id="shelf-profile" aria-live="polite"></section>
+      </dialog>
 
       <!-- review a recorded clip: post (share sheet), save, or discard. It never leaves the device otherwise. -->
       <dialog class="clip" id="clip-dialog" aria-label="Your clip">

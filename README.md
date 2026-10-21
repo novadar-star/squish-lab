@@ -2,6 +2,7 @@
 
 A squishy simulator where the sound is the point. Press, knead, or squeeze with your hands on camera, and every crackle, squelch, squeak and pop is synthesized live from how hard and how fast you press. Then record it: a 10-second vertical clip with the real sound, ready for Stories and Reels.
 
+- **8 characters to find**: some squishy + filling pairs have someone living in them (Pip the sleepy mochi, Crusty the grumpy bun, Berrice the strawberry who faints after a hard squish…). Make the pair and you meet them; squish them 5 times and they join your **Shelf**. Each has its own face at rest, while squished and after you let go, plus one quirk (dozing off, following your finger, looking away, warming up). The shelf shows silhouettes with a clue for the rest, and lets you visit any friend and go back to your own squishy. Progress is saved on this device only
 - **Record**: tap Record, squish, and get a 9:16 clip (MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
 
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
@@ -98,10 +99,15 @@ src/
     decorations.js      per-squishy surface art
     textures.js         pre-generated surface details
     color.js            color shading helpers
-    thumbnail.js        picker card previews
+    thumbnail.js        picker card previews and shelf portraits
+    expression.js       draws a face: eyes, mouth, cheeks for one expression
   media/
     recorder.js         MediaRecorder wrapper, container choice, file names
     clip.js             composes the 9:16 clip frame and its sound strip
+  characters/
+    roster.js           the characters: home pair, profile, faces and reactions   ← add characters here
+    mood.js             a character's face over time (rest, squished, after, quirk); unit-tested
+    collection.js       which characters are on your shelf (localStorage, validated)
   input/
     pointer.js          mouse, touch, pen, Space key
     handTracker.js      two-hand camera tracking
@@ -114,6 +120,7 @@ src/
     share.js            share links (encode/decode the URL hash)
     shuffle.js          random squishy + filling + color
     counter.js          squishes today, milestones
+    shelf.js            the Shelf dialog and the name plate under a character
     record.js           Record button, countdown, clip review (post / save / discard)
     sheet.js            phone bottom sheet
     panel.js            collapse/expand the options panel

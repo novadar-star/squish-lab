@@ -21,7 +21,7 @@ export class Hud {
 
   /** Numbers update at 10 Hz so they're readable. */
   update(now, { today }) {
-    if (now - this.lastUpdate < HUD_INTERVAL_MS) return;
+    if (!this.squishes || now - this.lastUpdate < HUD_INTERVAL_MS) return;
     this.lastUpdate = now;
     this.squishes.textContent = today.toLocaleString();
   }

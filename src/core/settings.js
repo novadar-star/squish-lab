@@ -8,7 +8,8 @@ export const DEFAULTS = {
   filling: DEFAULT_FILLING,
   look: 'real',          // 'real' | 'toon'
   color: SQUISHIES[DEFAULT_SQUISHY].color,
-  face: false,
+  face: true,            // characters show who they are through their faces
+  faceChosen: false,     // set once the visitor flips the Face switch themselves
   panelOpen: true,       // options panel shown or collapsed for a full-screen squishy
   haptics: true,
   muted: false,
@@ -21,6 +22,8 @@ export function loadSettings() {
   const s = { ...DEFAULTS, ...saved };
   if (!SQUISHIES[s.type]) s.type = DEFAULTS.type;
   if (!FILLINGS[s.filling]) s.filling = DEFAULTS.filling;
+  // faces used to be off by default; keep a visitor's "off" only if they chose it
+  if (!s.faceChosen) s.face = true;
   return s;
 }
 

@@ -1,3 +1,4 @@
+import { drawExpression } from './expression.js';
 import { TAU } from '../core/math.js';
 import { shade } from './color.js';
 import { TEXTURES } from './textures.js';
@@ -110,40 +111,11 @@ export function drawCracks(f) {
 export function drawFace(f) {
   const { ctx, Rs, toon, type, squishy } = f;
   if (!f.face || !type.face) return;
-  const s = type.face.s, ink = f.col(-58);
-  const [fx, fy] = f.at(0, type.face.y);
-  const eyeX = Rs * 0.27 * s, eyeR = Rs * 0.06 * s;
+  const [x, y] = f.at(0, type.face.y);
   const depth = Math.min(1, squishy.totalDepth);
-  ctx.fillStyle = `rgba(255,120,150,${toon ? 0.45 : 0.35})`;
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(fx + side * Rs * 0.43 * s, fy + Rs * 0.14 * s, Rs * 0.1 * s, Rs * 0.055 * s, 0, 0, TAU);
-    ctx.fill();
-  }
-  ctx.strokeStyle = ink; ctx.fillStyle = ink;
-  ctx.lineWidth = Math.max(2.5, Rs * 0.028 * s); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const side of [-1, 1]) {
-    const x = fx + side * eyeX;
-    if (depth > 0.45) { // squint: > <
-      ctx.beginPath();
-      ctx.moveTo(x - side * eyeR, fy - eyeR); ctx.lineTo(x + side * eyeR * 0.6, fy); ctx.lineTo(x - side * eyeR, fy + eyeR);
-      ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.ellipse(x, fy, eyeR * 0.8, eyeR * (1 - 0.3 * depth), 0, 0, TAU); ctx.fill();
-      f.dot(x - eyeR * 0.25, fy - eyeR * 0.35, eyeR * 0.28, 'rgba(255,255,255,.9)');
-      ctx.fillStyle = ink;
-    }
-  }
-  const my = fy + Rs * 0.13 * s;
-  ctx.beginPath();
-  if (depth > 0.6) { ctx.ellipse(fx, my + Rs * 0.02 * s, Rs * 0.05 * s, Rs * 0.06 * depth * s, 0, 0, TAU); ctx.fill(); }
-  else {
-    const w = Rs * 0.07 * s;
-    ctx.moveTo(fx - w, my);
-    ctx.quadraticCurveTo(fx - w / 2, my + w * 0.8, fx, my);
-    ctx.quadraticCurveTo(fx + w / 2, my + w * 0.8, fx + w, my);
-    ctx.stroke();
-  }
+  // the character's current expression (characters/mood.js), or the plain face
+  const expr = f.mood ?? { eyes: depth > 0.45 ? 'squint' : 'open', mouth: depth > 0.6 ? 'o' : 'smile' };
+  drawExpression(ctx, { x, y, u: Rs * type.face.s, ink: f.col(-58), toon, depth, expr });
 }
 
 /**

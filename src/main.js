@@ -23,6 +23,10 @@ import { bindPanelToggle } from './ui/panel.js';
 import { pickShuffle } from './ui/shuffle.js';
 import { VisitorCounter, formatSerial } from './ui/visitors.js';
 import { bindRecord } from './ui/record.js';
+import { characterFor, CHARACTER_BY_ID, BEFRIEND_SQUISHES } from './characters/roster.js';
+import { Mood } from './characters/mood.js';
+import { Collection } from './characters/collection.js';
+import { bindShelf, renderNameplate } from './ui/shelf.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
@@ -50,7 +54,7 @@ audio.setMuted(settings.muted);
 audio.setBody(squishy.type);
 const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
 const renderer = new Renderer($('stage-canvas'));
-const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: $('meter-squishes'), hint: $('hint') });
+const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: null, hint: $('hint') });
 const toast = createToaster($('toast'));
 const counter = new SquishCounter();
 
@@ -90,6 +94,42 @@ startScreen.addEventListener('click', (e) => {
   renderer.canvas.focus({ preventScroll: true });
 });
 
+// ---- characters: who lives in this squishy + filling, their face, and the shelf ----
+const collection = new Collection();
+const seconds = () => performance.now() / 1000;
+let character = null, mood = new Mood(null, { still: REDUCED.matches }), befriend = 0;
+let returnTo = null;   // the visitor's own squishy while they visit a character from the shelf
+
+function syncCharacter() {
+  const next = characterFor(settings.type, settings.filling);
+  if (next?.id !== character?.id) {
+    character = next;
+    mood = new Mood(next, { still: REDUCED.matches });
+    befriend = 0;
+    if (next && !collection.has(next.id)) {
+      hud.dismissHint();
+      toast(`You found ${next.name}! Squish ${BEFRIEND_SQUISHES} times to befriend.`, 3600);
+    }
+  }
+  renderNameplate($('nameplate'), { character, befriend, collected: !!character && collection.has(character.id), canReturn: !!returnTo });
+  measureInsets();
+}
+
+squishy.on('press', (c) => {
+  if (c.imprint) return;
+  mood.press(seconds(), c.x);
+  if (c.id === 'preview' || !character || collection.has(character.id)) return;
+  befriend++;
+  if (befriend >= BEFRIEND_SQUISHES && collection.add(character.id)) {
+    shelf.refresh();
+    toast(`${character.name} joined your shelf · ${collection.count} of ${collection.total}`, 3600);
+    const b = $('shelf-button');
+    b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+  }
+  syncCharacter();
+});
+squishy.on('release', () => mood.release(seconds(), [...squishy.contacts.values()].some((o) => o.held)));
+
 // every real squish counts (previews don't)
 squishy.on('press', (c) => {
   if (c.id === 'preview') return;
@@ -114,6 +154,7 @@ function syncLabels() {
   $('chip-filling').setAttribute('aria-label', `Filling: ${squishy.filling.name}. Change filling`);
   // squishies without a face (cat paw, dice) hide the option instead of showing a dead switch
   $('face-toggle').closest('.row').hidden = !squishy.type.face;
+  syncCharacter();
 }
 
 // ---- pickers ----
@@ -146,6 +187,7 @@ function selectFilling(key) {
 
 buildSquishyPicker(typeList, SQUISHIES, (key) => {
   startAudio();
+  returnTo = null;
   selectType(key);
   syncLabels();
   persist();
@@ -154,6 +196,7 @@ buildSquishyPicker(typeList, SQUISHIES, (key) => {
 
 buildFillingPicker(fillingList, FILLINGS, (key) => {
   startAudio();
+  returnTo = null;
   selectFilling(key);
   syncLabels();
   persist();
@@ -164,6 +207,7 @@ buildFillingPicker(fillingList, FILLINGS, (key) => {
 $('shuffle-button').addEventListener('click', (e) => {
   startAudio();
   const next = pickShuffle(settings, { squishies: SQUISHIES, fillings: FILLINGS, swatches: SWATCHES });
+  returnTo = null;
   selectType(next.type, next.color);
   selectFilling(next.filling);
   syncLabels();
@@ -179,9 +223,37 @@ buildSwatches(swatchList, SWATCHES, $('custom-color'), (color, clicked) => {
 
 // ---- look ----
 bindSegmented($('look'), settings.look, (v) => { settings.look = v; uiClick(); persist(); });
-bindToggle($('face-toggle'), settings.face, (on) => { settings.face = on; uiClick(on); persist(); });
+const setFace = bindToggle($('face-toggle'), settings.face, (on) => { settings.face = on; settings.faceChosen = true; uiClick(on); persist(); });
 bindToggle($('haptics-toggle'), settings.haptics, (on) => { settings.haptics = on; uiClick(on); persist(); });
 $('haptics-row').hidden = !hapticsSupported;
+
+// ---- shelf: visit a found character, then go back to your own squishy ----
+function applySquishy({ type, filling, color, face }) {
+  selectType(type, color);
+  selectFilling(filling);
+  settings.face = face;
+  setFace(face);
+  syncLabels();
+  persist();
+  preview(320, 0.8);
+}
+const shelf = bindShelf({
+  dialog: $('shelf'), button: $('shelf-button'), count: $('shelf-count'), grid: $('shelf-grid'),
+  progress: $('shelf-progress'), profile: $('shelf-profile'), collection, squishies: SQUISHIES, fillings: FILLINGS,
+  current: () => (character ? { id: character.id, befriend } : null),
+  onVisit: (id) => {
+    const { home } = CHARACTER_BY_ID[id];
+    if (settings.type === home.type && settings.filling === home.filling) return;
+    if (!returnTo) returnTo = { type: settings.type, filling: settings.filling, color: settings.color, face: settings.face };
+    applySquishy({ ...home, color: SQUISHIES[home.type].color, face: true }); // a visit shows their face
+  },
+});
+$('plate-open').addEventListener('click', () => shelf.open(character?.id));
+$('plate-back').addEventListener('click', () => {
+  const back = returnTo;
+  returnTo = null;
+  if (back) applySquishy(back);
+});
 
 // ---- share ----
 $('share-button').addEventListener('click', async () => {
@@ -265,6 +337,9 @@ const record = bindRecord({
 });
 
 // ---- input ----
+let hover = null;   // pointer position over the stage, in squishy space (characters that watch you)
+renderer.canvas.addEventListener('pointermove', (e) => { hover = renderer.toLocal(e.clientX, e.clientY); }, { passive: true });
+renderer.canvas.addEventListener('pointerleave', () => { hover = null; });
 bindPointerInput(renderer.canvas, squishy, (x, y) => renderer.toLocal(x, y), startAudio);
 
 const handEls = { Left: $('hand-left'), Right: $('hand-right') };
@@ -306,7 +381,12 @@ $('camera-button').addEventListener('click', async () => {
 function measureInsets() {
   const st = stage.getBoundingClientRect();
   const title = document.querySelector('.hud-title').getBoundingClientRect();
-  const lowest = Math.min(document.querySelector('.actions').getBoundingClientRect().top, $('hint').getBoundingClientRect().top);
+  const plate = $('nameplate');
+  const lowest = Math.min(
+    document.querySelector('.actions').getBoundingClientRect().top,
+    $('hint').getBoundingClientRect().top,
+    plate.hidden ? Infinity : plate.getBoundingClientRect().top,
+  );
   renderer.setInsets(title.bottom - st.top + 12, st.bottom - lowest + 12);
 }
 new ResizeObserver(measureInsets).observe(stage);
@@ -319,7 +399,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 let last = performance.now();
-let frameCount = 0, dirty = true;
+let frameCount = 0, dirty = true, lastFace = '';
 const markDirty = () => { dirty = true; };
 ['click', 'input', 'resize'].forEach((type) => window.addEventListener(type, markDirty, { passive: true }));
 REDUCED.addEventListener?.('change', markDirty);
@@ -346,8 +426,17 @@ function frame(now) {
   squishy.fadeCracks(dt);
 
   if (renderer.moving) dirty = true;
+  const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
+  const pointer = hover && squishy.R ? [hover[0] / squishy.R, (hover[1] - faceAt) / squishy.R] : null;
+  // the face reacts to fingers that are pressing now, not to dents still rising after a release
+  let held = 0;
+  for (const c of squishy.contacts.values()) if (c.held) held = Math.max(held, c.depth);
+  const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer);
+  if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
+  const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;
+  if (faceKey !== lastFace) { lastFace = faceKey; dirty = true; }   // a new expression must draw, even when the body is still
   if (shouldDraw()) {
-    const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches };
+    const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
   }
   record.frame(stageInfo());
