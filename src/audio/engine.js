@@ -33,6 +33,39 @@ export class AudioEngine {
     return this.ready;
   }
 
+  /**
+   * A copy of the final mix for recording clips, plus a level meter for the clip's sound strip.
+   * Built once, on demand; null when audio isn't available.
+   */
+  tap() {
+    if (!this.ensure()) return null;
+    if (!this.recordTap) {
+      try {
+        const analyser = this.ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        this.out.connect(analyser);
+        let stream = null;
+        if (this.ctx.createMediaStreamDestination) {
+          const dest = this.ctx.createMediaStreamDestination();
+          this.out.connect(dest);
+          stream = dest.stream;
+        }
+        this.recordTap = { stream, analyser, buf: new Float32Array(analyser.fftSize) };
+      } catch { return null; }
+    }
+    return this.recordTap;
+  }
+
+  /** Loudness of the mix right now, 0..1 (RMS, scaled up so a firm crunch reaches about 1). */
+  level() {
+    const t = this.recordTap;
+    if (!t) return 0;
+    t.analyser.getFloatTimeDomainData(t.buf);
+    let sum = 0;
+    for (const v of t.buf) sum += v * v;
+    return Math.min(1, Math.sqrt(sum / t.buf.length) * 5);
+  }
+
   setVolume(v) {
     this.volume = v;
     this.#applyGain();
@@ -74,6 +107,7 @@ export class AudioEngine {
     comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4;
     comp.attack.value = 0.002; comp.release.value = 0.12;
     this.master.connect(comp).connect(ctx.destination);
+    this.out = comp;
 
     this.bus = ctx.createGain();
     this.bodyPeak = ctx.createBiquadFilter(); this.bodyPeak.type = 'peaking';

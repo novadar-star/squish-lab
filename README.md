@@ -1,6 +1,8 @@
 # Squish Lab
 
-A squishy simulator where the sound is the point. Press, knead, or squeeze with your hands on camera, and every crackle, squelch, squeak and pop is synthesized live from how hard and how fast you press.
+A squishy simulator where the sound is the point. Press, knead, or squeeze with your hands on camera, and every crackle, squelch, squeak and pop is synthesized live from how hard and how fast you press. Then record it: a 10-second vertical clip with the real sound, ready for Stories and Reels.
+
+- **Record**: tap Record, squish, and get a 9:16 clip (MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
 
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
 - **6 fillings**, each a different sound recipe: wax coat, floam, sugar scrub, vaseline, jelly, butter slime
@@ -97,6 +99,9 @@ src/
     textures.js         pre-generated surface details
     color.js            color shading helpers
     thumbnail.js        picker card previews
+  media/
+    recorder.js         MediaRecorder wrapper, container choice, file names
+    clip.js             composes the 9:16 clip frame and its sound strip
   input/
     pointer.js          mouse, touch, pen, Space key
     handTracker.js      two-hand camera tracking
@@ -109,6 +114,7 @@ src/
     share.js            share links (encode/decode the URL hash)
     shuffle.js          random squishy + filling + color
     counter.js          squishes today, milestones
+    record.js           Record button, countdown, clip review (post / save / discard)
     sheet.js            phone bottom sheet
     panel.js            collapse/expand the options panel
     toast.js            one-line notices

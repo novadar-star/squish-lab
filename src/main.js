@@ -22,6 +22,7 @@ import { bindSheet } from './ui/sheet.js';
 import { bindPanelToggle } from './ui/panel.js';
 import { pickShuffle } from './ui/shuffle.js';
 import { VisitorCounter, formatSerial } from './ui/visitors.js';
+import { bindRecord } from './ui/record.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
@@ -242,6 +243,27 @@ window.addEventListener('keydown', (e) => {
   setMuted(!settings.muted);
 });
 
+// ---- record: a 10 s vertical clip with the real sound ----
+const DARK = matchMedia('(prefers-color-scheme: dark)');
+let theme = null;
+const readTheme = () => {
+  const css = getComputedStyle(document.documentElement);
+  const get = (n) => css.getPropertyValue(n).trim();
+  theme = { mat: get('--mat'), ink: get('--ink'), muted: get('--muted'), panel: get('--panel'), line: get('--line'), accent: get('--accent'), dark: DARK.matches };
+};
+DARK.addEventListener?.('change', () => { theme = null; });
+const stageInfo = () => ({ canvas: renderer.canvas, center: renderer.center, radius: squishy.R, dpr: renderer.dpr });
+const record = bindRecord({
+  button: $('record-button'), dialog: $('clip-dialog'), video: $('clip-video'),
+  post: $('clip-post'), save: $('clip-save'), discard: $('clip-discard'),
+  stage, audio, toast, stageInfo,
+  unmute: () => setMuted(false),
+  info: () => {
+    if (!theme) readTheme();
+    return { ...theme, tint: settings.color, typeName: squishy.type.name, fillingName: squishy.filling.name };
+  },
+});
+
 // ---- input ----
 bindPointerInput(renderer.canvas, squishy, (x, y) => renderer.toLocal(x, y), startAudio);
 
@@ -307,7 +329,7 @@ REDUCED.addEventListener?.('change', markDirty);
  * half rate; with reduced motion it doesn't breathe at all, so don't redraw until something changes.
  */
 function shouldDraw() {
-  if (dirty || tracker.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
+  if (dirty || tracker.active || record.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
   if (REDUCED.matches) return false;
   return frameCount % 2 === 0;
 }
@@ -328,6 +350,7 @@ function frame(now) {
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
   }
+  record.frame(stageInfo());
 
   hud.squish(squishy.squash);
   hud.update(now, { today: counter.today });
