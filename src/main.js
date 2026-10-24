@@ -23,12 +23,15 @@ import { bindPanelToggle } from './ui/panel.js';
 import { pickShuffle } from './ui/shuffle.js';
 import { VisitorCounter, formatSerial } from './ui/visitors.js';
 import { bindRecord } from './ui/record.js';
-import { characterFor, CHARACTER_BY_ID, BEFRIEND_SQUISHES } from './characters/roster.js';
+import { characterFor, CHARACTER_BY_ID, BEFRIEND_SQUISHES, quirkFor, quirkSentence, seriesNumber } from './characters/roster.js';
 import { Mood } from './characters/mood.js';
 import { Collection } from './characters/collection.js';
-import { bindShelf, renderNameplate } from './ui/shelf.js';
+import { bindShelf, renderTag } from './ui/shelf.js';
+import { characterVoice } from './audio/characterVoices.js';
+import { drawCharacterCard, shareCard } from './media/card.js';
 
 const $ = (id) => document.getElementById(id);
+const SITE = 'squish-lab-beryl.vercel.app';
 const SUBSTEP = 1 / 120; // physics runs at a fixed 120 Hz regardless of frame rate
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -55,13 +58,22 @@ audio.setBody(squishy.type);
 const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
 const renderer = new Renderer($('stage-canvas'));
 const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: null, hint: $('hint') });
+// the hint teaches the toy once; returning visitors never see it again
+if (settings.hinted) $('hint').hidden = true;
+const dismissHint = () => {
+  if (settings.hinted) return;
+  settings.hinted = true;
+  hud.dismissHint();
+  persist();
+  setTimeout(() => { $('hint').hidden = true; measureInsets(); }, 450);
+};
 const toast = createToaster($('toast'));
 const counter = new SquishCounter();
 
 // site-wide visitor count, shown as a packaging serial ("No. 01204") in the stage corner
 const visitors = new VisitorCounter({
   onTotals: ({ visitors: n }) => {
-    $('serial').textContent = `No. ${formatSerial(n)}`;
+    $('serial').textContent = `Lot ${formatSerial(n)}`;
     $('serial').hidden = false;
   },
 });
@@ -77,8 +89,7 @@ function startAudio() {
   startScreen.classList.add('gone');
 }
 if (shared) {
-  const titleCase = (s) => s.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-  $('start-title').textContent = `Squish This ${titleCase(SQUISHIES[settings.type].name)}`;
+  $('start-title').textContent = `Squish this ${SQUISHIES[settings.type].name.toLowerCase()}`;
   startScreen.querySelector('.start-sub').textContent = 'Shared with you';
 }
 // any other button counts as the first tap too (it unlocks sound and clears the start chip)
@@ -107,12 +118,33 @@ function syncCharacter() {
     mood = new Mood(next, { still: REDUCED.matches });
     befriend = 0;
     if (next && !collection.has(next.id)) {
-      hud.dismissHint();
-      toast(`You found ${next.name}! Squish ${BEFRIEND_SQUISHES} times to befriend.`, 3600);
+      dismissHint();
+      toast(`You found ${next.name}. Squish ${BEFRIEND_SQUISHES} times to make friends.`, 3600);
     }
   }
-  renderNameplate($('nameplate'), { character, befriend, collected: !!character && collection.has(character.id), canReturn: !!returnTo });
+  const tag = $('tag');
+  const changed = renderTag(tag, {
+    character, typeName: squishy.type.name, befriend,
+    collected: !!character && collection.has(character.id), canReturn: !!returnTo,
+  });
+  // a new character's label drops onto its hook
+  if (changed && character && started) { tag.classList.remove('swing'); void tag.offsetWidth; tag.classList.add('swing'); }
   measureInsets();
+}
+
+/** A quirk happened: the character's voice, any body motion, and (once) its discovery. */
+function onQuirk(event) {
+  if (!character) return;
+  characterVoice(audio, character.id, event);
+  if (!REDUCED.matches) {
+    if (event === 'fidget') squishy.jiggle(260);
+    if (event === 'giddy') { squishy.jiggle(380); setTimeout(() => squishy.jiggle(300), 260); }
+    if (event === 'startle') squishy.jiggle(200);
+  }
+  const quirk = quirkFor(character.id, event);
+  if (quirk && collection.see(character.id, event) && quirk.secret) {
+    toast(`New quirk: ${quirkSentence(character, quirk)}`, 3400);
+  }
 }
 
 squishy.on('press', (c) => {
@@ -122,7 +154,9 @@ squishy.on('press', (c) => {
   befriend++;
   if (befriend >= BEFRIEND_SQUISHES && collection.add(character.id)) {
     shelf.refresh();
-    toast(`${character.name} joined your shelf · ${collection.count} of ${collection.total}`, 3600);
+    toast(collection.count === collection.total
+      ? `${character.name} joined your collection. That’s all ${collection.total}!`
+      : `${character.name} joined your collection. ${collection.count} of ${collection.total} found.`, 3600);
     const b = $('shelf-button');
     b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
   }
@@ -133,7 +167,7 @@ squishy.on('release', () => mood.release(seconds(), [...squishy.contacts.values(
 // every real squish counts (previews don't)
 squishy.on('press', (c) => {
   if (c.id === 'preview') return;
-  if (c.id !== 'tap') hud.dismissHint(); // the hint shows after the first tap and leaves on the next squish
+  if (c.id !== 'tap') dismissHint(); // the hint shows after the first tap and leaves on the next squish
   visitors.add();
   const milestone = counter.add();
   if (milestone) toast(milestoneMessage(milestone), 3200);
@@ -241,6 +275,14 @@ const shelf = bindShelf({
   dialog: $('shelf'), button: $('shelf-button'), count: $('shelf-count'), grid: $('shelf-grid'),
   progress: $('shelf-progress'), profile: $('shelf-profile'), collection, squishies: SQUISHIES, fillings: FILLINGS,
   current: () => (character ? { id: character.id, befriend } : null),
+  onCard: async (id) => {
+    uiClick(true);
+    const c = CHARACTER_BY_ID[id];
+    try {
+      const file = await drawCharacterCard(c, { squishies: SQUISHIES, fillings: FILLINGS, url: SITE });
+      await shareCard(file, { text: `${c.name}, ${c.archetype.toLowerCase()}. ${SITE}`, toast });
+    } catch { toast('Couldn’t make the card. Try again.', 3200); }
+  },
   onVisit: (id) => {
     const { home } = CHARACTER_BY_ID[id];
     if (settings.type === home.type && settings.filling === home.filling) return;
@@ -248,7 +290,12 @@ const shelf = bindShelf({
     applySquishy({ ...home, color: SQUISHIES[home.type].color, face: true }); // a visit shows their face
   },
 });
-$('plate-open').addEventListener('click', () => shelf.open(character?.id));
+// the label's name: a character opens its card in the collection; a plain squishy opens its picker
+$('tag-name').addEventListener('click', () => {
+  startAudio();
+  if (character) shelf.open(character.id);
+  else $('chip-type').click();
+});
 $('plate-back').addEventListener('click', () => {
   const back = returnTo;
   returnTo = null;
@@ -332,14 +379,21 @@ const record = bindRecord({
   unmute: () => setMuted(false),
   info: () => {
     if (!theme) readTheme();
-    return { ...theme, tint: settings.color, typeName: squishy.type.name, fillingName: squishy.filling.name };
+    return {
+      ...theme, tint: settings.color, typeName: squishy.type.name, fillingName: squishy.filling.name, url: SITE,
+      characterName: character?.name ?? '', archetype: character?.archetype ?? '', no: character ? seriesNumber(character.id) : '',
+    };
   },
 });
 
 // ---- input ----
 let hover = null;   // pointer position over the stage, in squishy space (characters that watch you)
+let touchAt = null; // on touch screens there's no hover: watchers look at the last place you touched
 renderer.canvas.addEventListener('pointermove', (e) => { hover = renderer.toLocal(e.clientX, e.clientY); }, { passive: true });
 renderer.canvas.addEventListener('pointerleave', () => { hover = null; });
+renderer.canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'mouse') touchAt = { at: renderer.toLocal(e.clientX, e.clientY), t: performance.now() };
+}, { passive: true });
 bindPointerInput(renderer.canvas, squishy, (x, y) => renderer.toLocal(x, y), startAudio);
 
 const handEls = { Left: $('hand-left'), Right: $('hand-right') };
@@ -364,7 +418,7 @@ $('camera-button').addEventListener('click', async () => {
     tracker.stop();
     $('camera-preview').classList.remove('open');
     $('hands').hidden = true;
-    button.textContent = 'Turn On Camera';
+    button.textContent = 'Turn on camera';
     renderCameraStatus($('camera-status'), '');
     return;
   }
@@ -374,23 +428,22 @@ $('camera-button').addEventListener('click', async () => {
   button.disabled = false;
   if (!ok) { $('camera-preview').classList.remove('open'); return; }
   $('hands').hidden = false;
-  button.textContent = 'Turn Off Camera';
+  button.textContent = 'Turn off camera';
 });
 
 // ---- keep the squishy clear of the title and buttons, whatever their size (long names wrap on small phones) ----
 function measureInsets() {
   const st = stage.getBoundingClientRect();
   const title = document.querySelector('.hud-title').getBoundingClientRect();
-  const plate = $('nameplate');
   const lowest = Math.min(
     document.querySelector('.actions').getBoundingClientRect().top,
-    $('hint').getBoundingClientRect().top,
-    plate.hidden ? Infinity : plate.getBoundingClientRect().top,
+    $('tag').getBoundingClientRect().top,
   );
   renderer.setInsets(title.bottom - st.top + 12, st.bottom - lowest + 12);
 }
 new ResizeObserver(measureInsets).observe(stage);
 new ResizeObserver(measureInsets).observe(document.querySelector('.hud-title'));
+new ResizeObserver(measureInsets).observe($('tag'));
 
 // ---- loop ----
 let accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
@@ -427,17 +480,19 @@ function frame(now) {
 
   if (renderer.moving) dirty = true;
   const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
-  const pointer = hover && squishy.R ? [hover[0] / squishy.R, (hover[1] - faceAt) / squishy.R] : null;
+  const watch = hover ?? (touchAt && now - touchAt.t < 2500 ? touchAt.at : null);
+  const pointer = watch && squishy.R ? [watch[0] / squishy.R, (watch[1] - faceAt) / squishy.R] : null;
   // the face reacts to fingers that are pressing now, not to dents still rising after a release
   let held = 0;
   for (const c of squishy.contacts.values()) if (c.held) held = Math.max(held, c.depth);
   const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer);
   if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
+  for (const event of mood.takeEvents()) onQuirk(event);
   const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;
   if (faceKey !== lastFace) { lastFace = faceKey; dirty = true; }   // a new expression must draw, even when the body is still
   if (shouldDraw()) {
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
-    renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#cf3c71');
+    renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#f2c94c');
   }
   record.frame(stageInfo());
 

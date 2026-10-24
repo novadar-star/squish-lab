@@ -1,8 +1,7 @@
-import { formatSample } from './recorder.js';
 
 /**
- * Composes the 9:16 clip frame: the squishy on its tinted paper, the wordmark, and a
- * specimen label whose sound strip prints the crunch as it happens (left to right over the clip).
+ * Composes the 9:16 clip frame: the squishy on its tinted paper, a small wordmark, and the
+ * blister label whose sound strip prints the crunch as it happens (left to right over the clip).
  */
 export const CLIP_W = 720;
 export const CLIP_H = 1280;
@@ -40,6 +39,10 @@ export class SoundStrip {
   }
 }
 
+const NAME = '"Mochiy Pop One", "Arial Rounded MT Bold", sans-serif';
+const BODY = '"Zen Maru Gothic", system-ui, sans-serif';
+const TAG = { bg: '#f7f9f8', ink: '#1b2824', muted: '#56665f', rule: '#c9d5cf' };
+
 export class ClipComposer {
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -53,7 +56,7 @@ export class ClipComposer {
 
   /**
    * @param stage   { canvas, center, radius, dpr } from the renderer
-   * @param info    { tint, mat, ink, muted, panel, line, accent, typeName, fillingName, sample }
+   * @param info    { tint, mat, dark, typeName, fillingName, characterName?, archetype?, no?, url? }
    * @param elapsed seconds into the clip; level 0..1 loudness right now
    */
   draw(stage, info, elapsed, level) {
@@ -61,7 +64,8 @@ export class ClipComposer {
     const head = this.strip.push(elapsed, level);
 
     // paper: the stage backdrop, tinted by the squishy
-    ctx.fillStyle = mixHex(info.tint, info.mat, 0.16);
+    this.paper = mixHex(info.tint, info.mat, 0.16);
+    ctx.fillStyle = this.paper;
     ctx.fillRect(0, 0, CLIP_W, CLIP_H);
     const spot = ctx.createRadialGradient(360, 560, 40, 360, 560, 620);
     spot.addColorStop(0, info.dark ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.62)');
@@ -78,54 +82,72 @@ export class ClipComposer {
     const { sx, sy, size } = cropRect(stage.center, stage.radius, stage.dpr, stage.canvas.width, stage.canvas.height);
     if (size > 0) ctx.drawImage(stage.canvas, sx, sy, size, size, 20, 250, 680, 680);
 
-    // wordmark
-    ctx.fillStyle = info.ink;
+    // wordmark, small: the squishy is the subject
+    ctx.fillStyle = info.dark ? '#a3b3ac' : TAG.muted;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.font = '64px "Bagel Fat One", "Arial Rounded MT Bold", sans-serif';
-    ctx.fillText('Squish Lab', 360, 150);
+    ctx.font = `36px ${NAME}`;
+    ctx.fillText('Squish Lab', 360, 118);
 
     this.#label(info, head);
   }
 
-  /** The specimen label: what's in the squishy, the sample number, and the sound strip. */
+  /**
+   * The blister label: who's inside (or what it is), the sound strip printing the crunch
+   * as it happens, and where to find it. Printed card colors in both themes.
+   */
   #label(info, head) {
     const { ctx } = this;
-    const x = 48, y = 968, w = 624, h = 248, pad = 32;
-    ctx.fillStyle = info.panel;
-    ctx.strokeStyle = info.line;
-    ctx.lineWidth = 2;
+    const x = 64, y = 990, w = 592, h = 230, pad = 30;
+    ctx.save();
+    ctx.shadowColor = 'rgba(27,40,36,.16)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = TAG.bg;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 28); else ctx.rect(x, y, w, h);
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 10); else ctx.rect(x, y, w, h);
     ctx.fill();
-    ctx.stroke();
+    ctx.restore();
+    // the hang slot shows the paper behind it
+    ctx.fillStyle = this.paper;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(360 - 30, y + 12, 60, 15, 7.5); else ctx.rect(330, y + 12, 60, 15);
+    ctx.fill();
 
+    const name = info.characterName || info.typeName;
+    const sub = info.characterName ? info.archetype : `with ${info.fillingName.toLowerCase()}`;
     ctx.textAlign = 'left';
-    ctx.fillStyle = info.ink;
-    ctx.font = '46px "Bagel Fat One", "Arial Rounded MT Bold", sans-serif';
-    ctx.fillText(info.typeName, x + pad, y + 70, w - pad * 2 - 170);
-    ctx.fillStyle = info.muted;
-    ctx.font = '600 26px Figtree, system-ui, sans-serif';
-    ctx.fillText(`with ${info.fillingName.toLowerCase()}`, x + pad, y + 108, w - pad * 2);
+    ctx.fillStyle = TAG.ink;
+    ctx.font = `44px ${NAME}`;
+    ctx.fillText(name, x + pad, y + 78, w - pad * 2 - 120);
+    ctx.fillStyle = TAG.muted;
+    ctx.font = `700 24px ${BODY}`;
+    ctx.fillText(sub, x + pad, y + 112, w - pad * 2);
+    if (info.no) {
+      ctx.textAlign = 'right';
+      ctx.fillText(info.no, x + w - pad, y + 74);
+    }
 
-    ctx.textAlign = 'right';
-    ctx.font = '700 20px Figtree, system-ui, sans-serif';
-    ctx.letterSpacing = '3px';
-    ctx.fillText(`SAMPLE ${formatSample(info.sample)}`, x + w - pad, y + 52);
-    ctx.letterSpacing = '0px';
+    // perforation
+    ctx.strokeStyle = TAG.rule; ctx.lineWidth = 2; ctx.setLineDash([8, 7]);
+    ctx.beginPath(); ctx.moveTo(x + pad, y + 132); ctx.lineTo(x + w - pad, y + 132); ctx.stroke();
+    ctx.setLineDash([]);
 
-    // sound strip: one bar per slice of the clip, accent up to "now", faint ahead of it
-    const bars = this.strip.bars, sy = y + 168, maxH = 48, gap = 3;
+    // sound strip: one bar per slice of the clip, ink up to "now", faint ahead of it
+    const bars = this.strip.bars, sy = y + 168, maxH = 40, gap = 3;
     const bw = (w - pad * 2 - gap * (bars.length - 1)) / bars.length;
     for (let i = 0; i < bars.length; i++) {
       const bh = Math.max(3, bars[i] * maxH);
-      ctx.fillStyle = i <= head ? info.accent : info.line;
+      ctx.fillStyle = i <= head ? TAG.ink : TAG.rule;
       ctx.fillRect(x + pad + i * (bw + gap), sy - bh / 2, bw, bh);
     }
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = info.muted;
-    ctx.font = '600 20px Figtree, system-ui, sans-serif';
-    ctx.fillText('squish-lab-beryl.vercel.app', x + pad, y + h - 22);
+    ctx.fillStyle = TAG.muted;
+    ctx.font = `500 19px ${BODY}`;
+    ctx.fillText(info.url ?? 'squish-lab-beryl.vercel.app', x + pad, y + h - 18);
+    if (info.characterName) {
+      ctx.textAlign = 'right';
+      ctx.fillText(`${info.typeName} with ${info.fillingName.toLowerCase()}`, x + w - pad, y + h - 18, w / 2 - pad);
+    }
   }
+
 }

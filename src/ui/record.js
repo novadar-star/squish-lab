@@ -98,7 +98,7 @@ export function bindRecord(opts) {
   post.addEventListener('click', async () => {
     if (!clip) return;
     try {
-      await navigator.share({ files: [clip], title: 'Squish Lab', text: 'squish-lab-beryl.vercel.app' });
+      await navigator.share({ files: [clip], title: 'Squish Lab', text: info().url ?? 'squish-lab-beryl.vercel.app' });
     } catch (err) {
       if (err?.name !== 'AbortError') toast('Couldn’t open sharing. Save the clip instead.', 3200);
     }

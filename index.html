@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Squish Lab</title>
-  <meta name="description" content="Squish it and hear the crunch. A squishy simulator with real-time ASMR sounds: 8 squishies, 6 fillings, two-hand camera squeezing, and 10-second clips to post.">
+  <meta name="description" content="Squish it and hear the crunch. Eight squishies have someone living inside. Find them, then post a 10-second clip with the real sound.">
   <meta name="theme-color" content="#e7ece9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101816" media="(prefers-color-scheme: dark)">
 
@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Squish Lab">
   <meta property="og:title" content="Squish Lab: squish it, hear the crunch">
-  <meta property="og:description" content="A squishy simulator with real-time ASMR sounds. 8 squishies, 6 fillings, and a two-hand camera mode. Sound on.">
+  <meta property="og:description" content="Every squishy sounds different. Some have someone inside. Sound on.">
   <meta property="og:url" content="https://squish-lab-beryl.vercel.app/">
   <meta property="og:image" content="https://squish-lab-beryl.vercel.app/og.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -24,9 +24,9 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@400;500;600;700;800&display=swap">
+  <!-- fonts are self-hosted (Latin subsets): no third-party request -->
+  <link rel="preload" href="fonts/mochiy-pop-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/zen-maru-gothic-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/layout.css">
   <link rel="stylesheet" href="styles/components.css">
@@ -35,7 +35,7 @@
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
-  <a class="skip" href="#sheet">Skip to Options</a>
+  <a class="skip" href="#sheet">Skip to options</a>
   <div class="app" data-panel="open">
     <section class="stage">
       <canvas id="stage-canvas" tabindex="0"
@@ -44,17 +44,11 @@
       <div class="hud">
         <div class="hud-title">
           <h1 class="wordmark" id="wordmark" translate="no">Squish Lab</h1>
-          <!-- what you're holding; each part opens its picker -->
-          <div class="subtitle" id="subtitle">
-            <button class="chip-link" id="chip-type" type="button" data-section="squishy-section"><span></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <span class="chip-joiner">with</span>
-            <button class="chip-link" id="chip-filling" type="button" data-section="filling-section"><span></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </div>
           <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by <span translate="no">Darla Nova</span></a>
         </div>
         <div class="hud-right">
           <button class="shelf-button press" id="shelf-button" type="button" aria-haspopup="dialog">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="6.6" cy="10" rx="3.6" ry="3" fill="currentColor"/><path d="M11 13v-2.6a3 3 0 0 1 3-3h.4a3 3 0 0 1 3 3V13Z" fill="currentColor"/><path d="M2 14.6h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 2.5h11a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 16V4a1.5 1.5 0 0 1 1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="10" cy="11.5" rx="3.6" ry="3" fill="currentColor"/></svg>
             <b id="shelf-count">0/8</b>
           </button>
           <button class="panel-toggle press" id="sound-toggle" type="button" aria-pressed="false" aria-label="Mute sound (M)" title="Mute sound (M)">
@@ -71,18 +65,28 @@
       <!-- looks like a packaging serial; it's the visitor count (see api/visit.js) -->
       <div class="serial" id="serial" translate="no" hidden></div>
 
-      <div class="hint" id="hint"><strong>Hold</strong> to squish. Drag to knead.</div>
-
-      <!-- the name plate under a character: who it is, and squishes left to befriend it -->
-      <div class="nameplate" id="nameplate" hidden>
-        <button class="plate press" id="plate-open" type="button">
-          <span class="plate-name"></span><span class="plate-arch"></span><span class="plate-dots" role="img"></span>
-        </button>
+      <!-- The blister label: the printed card that hangs with every squishy. Name, who they are,
+           their number in the series, and what's inside (each part opens its picker). -->
+      <div class="tag" id="tag">
+        <div class="hint" id="hint"><strong>Hold</strong> to squish. Drag to knead.</div>
+        <div class="tag-card">
+          <div class="tag-top">
+            <button class="tag-name press" id="tag-name" type="button"></button>
+            <span class="tag-no" id="tag-no" translate="no"></span>
+          </div>
+          <p class="tag-arch" id="tag-arch"></p>
+          <p class="tag-contents" id="subtitle">
+            <button class="chip-link" id="chip-type" type="button" data-section="squishy-section"><span></span></button>
+            <span class="chip-joiner">with</span>
+            <button class="chip-link" id="chip-filling" type="button" data-section="filling-section"><span></span></button>
+            <span class="tag-dots" id="tag-dots" role="img"></span>
+          </p>
+        </div>
         <button class="plate-back press" id="plate-back" type="button" hidden>Back to yours</button>
       </div>
 
       <div class="actions">
-        <button class="pill press record" id="record-button" type="button" aria-pressed="false" hidden>
+        <button class="pill press record primary" id="record-button" type="button" aria-pressed="false" hidden>
           <span class="rec-dot" aria-hidden="true"></span><span class="rec-label">Record</span>
         </button>
         <button class="pill press" id="shuffle-button" type="button">
@@ -97,9 +101,9 @@
 
       <dialog class="shelf" id="shelf" aria-labelledby="shelf-title">
         <header class="shelf-head">
-          <h2 id="shelf-title">Shelf</h2>
+          <h2 id="shelf-title">Collection</h2>
           <span class="shelf-progress" id="shelf-progress"></span>
-          <button class="shelf-close press" type="button" data-close aria-label="Close shelf">
+          <button class="shelf-close press" type="button" data-close aria-label="Close collection">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
         </header>
@@ -127,7 +131,7 @@
       <button class="start" id="start" type="button" aria-label="Tap the squishy to start. Sound turns on.">
         <span class="start-chip">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span class="start-title" id="start-title">Tap the Squishy</span>
+          <span class="start-title" id="start-title">Tap the squishy</span>
           <span class="start-sub">Sound on</span>
         </span>
       </button>
@@ -150,7 +154,7 @@
 
       <section class="group">
         <h2 class="label">Camera</h2>
-        <button class="btn primary press" id="camera-button" type="button">Turn On Camera</button>
+        <button class="btn dark press" id="camera-button" type="button">Turn on camera</button>
         <div class="status" id="camera-inapp" hidden></div>
         <div class="status" id="camera-status" role="status" aria-live="polite" hidden></div>
         <div class="hands" id="hands" hidden>

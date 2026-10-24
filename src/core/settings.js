@@ -13,6 +13,7 @@ export const DEFAULTS = {
   panelOpen: true,       // options panel shown or collapsed for a full-screen squishy
   haptics: true,
   muted: false,
+  hinted: false,         // the first-run hint has done its job
 };
 
 /** Reads saved settings, falling back to defaults for anything missing or invalid. */

@@ -2,7 +2,8 @@
 
 A squishy simulator where the sound is the point. Press, knead, or squeeze with your hands on camera, and every crackle, squelch, squeak and pop is synthesized live from how hard and how fast you press. Then record it: a 10-second vertical clip with the real sound, ready for Stories and Reels.
 
-- **8 characters to find**: some squishy + filling pairs have someone living in them (Pip the sleepy mochi, Crusty the grumpy bun, Berrice the strawberry who faints after a hard squish…). Make the pair and you meet them; squish them 5 times and they join your **Shelf**. Each has its own face at rest, while squished and after you let go, plus one quirk (dozing off, following your finger, looking away, warming up). The shelf shows silhouettes with a clue for the rest, and lets you visit any friend and go back to your own squishy. Progress is saved on this device only
+- **8 characters to find**: some squishy + filling pairs have someone living in them (Pip the sleepy mochi, Crusty the grumpy bun, Berrice the strawberry who faints after a hard squish…). Make the pair and you meet them; squish them 5 times and they join your **Collection**. Each has its own face at rest, while squished and after you let go, its own little synthesized voice, and 2–3 **quirks** to witness. Some show on the first squish; the secret ones take curiosity (leave Pip alone and it dozes off, squish Wobble ten times fast and it gets giddy). The collection shows silhouettes with a clue for the rest, each character's card back (where they live, their favorite, which quirks you've seen with hints for the rest), lets you visit any friend, and makes a shareable 4:5 character card. Progress is saved on this device only
+- **The blister label**: the printed card under the squishy carries its name, series number and contents (each part opens its picker), and the same label watermarks every recorded clip
 - **Record**: tap Record, squish, and get a 9:16 clip (MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
 
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
@@ -38,7 +39,7 @@ The camera needs a secure origin: `localhost` or `https`. Deploying to Vercel or
 ## Visitor counter
 
 `api/visit.js` is a Vercel Function that counts visitors (once per device) and total squishes in Upstash Redis.
-It is shown in the stage corner disguised as a packaging serial, "No. 01204". To see the exact numbers, open `/api/visit`. Until storage is connected the
+It is shown in the stage corner disguised as a packaging lot number, "Lot 01204". To see the exact numbers, open `/api/visit`. Until storage is connected the
 endpoint answers `{ "connected": false }` and the counter stays hidden.
 
 To connect it: Vercel project → **Storage** → **Create Database** → **Upstash for Redis** (free) → connect it to
@@ -92,6 +93,7 @@ src/
     unlock.js           plays sound with an iPhone's silent switch on
     voices.js           named sounds (crack, bubble, knock, chirp, heartbeat)
     driver.js           per-frame mapping from squeezing to sound
+    characterVoices.js  each character's little voice for its quirks (yawns, gasps, giggles, purrs)
   render/
     renderer.js         layer order and canvas sizing
     frame.js            per-draw context and deformation helpers
@@ -99,15 +101,16 @@ src/
     decorations.js      per-squishy surface art
     textures.js         pre-generated surface details
     color.js            color shading helpers
-    thumbnail.js        picker card previews and shelf portraits
+    thumbnail.js        picker card previews and collection portraits
     expression.js       draws a face: eyes, mouth, cheeks for one expression
   media/
     recorder.js         MediaRecorder wrapper, container choice, file names
-    clip.js             composes the 9:16 clip frame and its sound strip
+    clip.js             composes the 9:16 clip frame: the squishy and its blister label with the sound strip
+    card.js             a character's shareable 4:5 card (made on the device)
   characters/
     roster.js           the characters: home pair, profile, faces and reactions   ← add characters here
-    mood.js             a character's face over time (rest, squished, after, quirk); unit-tested
-    collection.js       which characters are on your shelf (localStorage, validated)
+    mood.js             a character's face over time and the quirk events it emits; unit-tested
+    collection.js       which characters you've found and which quirks you've seen (localStorage, validated)
   input/
     pointer.js          mouse, touch, pen, Space key
     handTracker.js      two-hand camera tracking
@@ -120,7 +123,7 @@ src/
     share.js            share links (encode/decode the URL hash)
     shuffle.js          random squishy + filling + color
     counter.js          squishes today, milestones
-    shelf.js            the Shelf dialog and the name plate under a character
+    shelf.js            the Collection dialog and the blister label under the squishy
     record.js           Record button, countdown, clip review (post / save / discard)
     sheet.js            phone bottom sheet
     panel.js            collapse/expand the options panel
@@ -142,4 +145,4 @@ Adding a filling works the same way in `src/config/fillings.js`.
 
 ## Credits
 
-Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (loaded from jsDelivr on first use of camera mode). Fonts: Bagel Fat One and Figtree from Google Fonts.
+Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (loaded from jsDelivr on first use of camera mode). Fonts: Mochiy Pop One and Zen Maru Gothic (SIL Open Font License), self-hosted as Latin subsets in `fonts/`, so the page makes no font requests to third parties.

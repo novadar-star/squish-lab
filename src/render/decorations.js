@@ -36,9 +36,9 @@ function butter(f) {
   ctx.fillRect(C[0] - Rs * 2, top + Rs * 0.48, Rs * 4, Rs * 0.035);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${Math.round(Rs * 0.13)}px Figtree, system-ui, sans-serif`;
+  ctx.font = `900 ${Math.round(Rs * 0.13)}px "Zen Maru Gothic", system-ui, sans-serif`;
   ctx.fillText('UNSALTED', C[0], top + Rs * 0.24);
-  ctx.font = `600 ${Math.round(Rs * 0.075)}px Figtree, system-ui, sans-serif`;
+  ctx.font = `700 ${Math.round(Rs * 0.075)}px "Zen Maru Gothic", system-ui, sans-serif`;
   ctx.fillText('250 g  /  8.8 oz', C[0], top + Rs * 0.38);
   if (!toon) {
     const g = ctx.createLinearGradient(0, top, 0, top + Rs * 0.7);

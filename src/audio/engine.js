@@ -231,6 +231,44 @@ export class AudioEngine {
     osc.start(t); osc.stop(t + dur + 0.02);
   }
 
+  /**
+   * A character's little vocal: a pitched glide with optional vibrato, straight to the master
+   * (not re-voiced by the squishy's body, not pitched by its size), so it reads as a voice.
+   */
+  voice(t, f0, f1, amp, dur, { type = 'sine', vib = 0, vibDepth = 0, attack = 0.01 } = {}) {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur * 0.8);
+    if (vib) {
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = vib; depth.gain.value = vibDepth;
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start(t); lfo.stop(t + dur + 0.05);
+    }
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(amp, t + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(this.master);
+    osc.start(t); osc.stop(t + dur + 0.05);
+  }
+
+  /** Breath: a filtered noise sweep (gasps, yawns, a grumpy "hmph"). Also straight to the master. */
+  breath(t, f0, f1, amp, dur, q = 1.2) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource(); src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = q;
+    filter.frequency.setValueAtTime(f0, t);
+    filter.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(amp, t + dur * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter).connect(gain).connect(this.master);
+    src.start(t, Math.random(), dur + 0.05);
+  }
+
   /** A soft UI click that bypasses the body filters. */
   click(high) {
     if (!this.ensure()) return;
