@@ -37,5 +37,8 @@ export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {
     const spread = squishy.R * 0.3;
     squishy.press('key', (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, 1);
   });
-  window.addEventListener('keyup', (e) => { if (forStage(e)) squishy.release('key'); });
+  // release on any Space keyup, wherever focus moved while it was held,
+  // and when the window loses focus, because then the keyup never arrives
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space') squishy.release('key'); });
+  window.addEventListener('blur', () => squishy.release('key'));
 }
