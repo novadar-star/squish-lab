@@ -30,7 +30,8 @@ export function bindPanelToggle({ app, rail, button, handle, initialOpen = true,
     if (!animate || PHONE.matches || REDUCED.matches) return settle(open ? 'open' : 'closed');
     if (open) {
       settle('opening');                                    // column back, panel still off-screen
-      requestAnimationFrame(() => requestAnimationFrame(() => settle('open')));
+      // skip it if the panel was closed again in these two frames, or it would reopen a closed panel
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (open) settle('open'); }));
     } else {
       settle('closing');                                    // slide out first…
       timer = setTimeout(() => settle('closed'), SLIDE_MS); // …then give the space to the squishy
