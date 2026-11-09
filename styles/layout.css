@@ -2,6 +2,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 html { touch-action: manipulation; }              /* no double-tap zoom delay on buttons */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* no enlarged text when the phone is turned sideways */
 @media (pointer: fine) { html { overscroll-behavior: none; } }
 body {
   background: var(--bg);
@@ -100,6 +101,9 @@ h2, p { margin: 0; }
     transition: transform .5s var(--ease-drawer);
   }
   .rail[data-open="true"] { transform: none; overflow-y: auto; }
+  .rail[data-snap] { transition: transform .2s var(--ease-out); }   /* let go without moving it: back quickly */
+  /* closed: the sheet takes up-and-down drags on its top section, the squishy row keeps sideways scrolling */
+  .rail[data-open="false"] :is(.sheet-peek, #squishy-picker) { touch-action: pan-x; }
   .rail { width: auto; min-width: 0; }
 
   /* collapsed on a phone: the sheet drops away and leaves only its handle */

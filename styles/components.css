@@ -472,3 +472,8 @@ input[type=range] { flex: 1; min-width: 0; accent-color: var(--ink); }
   *, *::before, *::after { transition-duration: 0s !important; }
   .press:active { transform: none; }
 }
+
+/* ---------- controls are not text ---------- */
+/* A long press on a button doesn't select its label or open the copy menu. Text that is content stays selectable.
+   Last in the file, and one step more specific than a class, because many buttons here start from `all: unset`. */
+button:not([data-selectable]) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
