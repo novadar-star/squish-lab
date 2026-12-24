@@ -33,6 +33,7 @@ export function bindRecord(opts) {
 
   const setRecording = (on) => {
     stage.toggleAttribute('data-recording', on);
+    opts.onRecording?.(on);
     button.setAttribute('aria-pressed', String(on));
     button.setAttribute('aria-label', on ? 'Stop recording' : 'Record a 10 second clip');
     label.textContent = on ? formatCountdown(CLIP_SECONDS) : 'Record';

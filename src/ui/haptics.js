@@ -2,7 +2,8 @@ const MIN_GAP_MS = 45; // phones drop vibrations that arrive faster than this
 
 let last = 0;
 
-export const hapticsSupported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+export const hapticsSupported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
+  && (globalThis.matchMedia?.('(pointer: coarse)').matches ?? true); // desktop browsers have the function but no motor
 
 /** A short buzz scaled by intensity (0..1). */
 export function buzz(intensity) {

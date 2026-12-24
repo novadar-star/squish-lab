@@ -3,8 +3,9 @@
  * Composes the 9:16 clip frame: the squishy on its tinted paper, a small wordmark, and the
  * blister label whose sound strip prints the crunch as it happens (left to right over the clip).
  */
-export const CLIP_W = 720;
+export const CLIP_W = 720;    // layout units…
 export const CLIP_H = 1280;
+export const CLIP_SCALE = 1.5; // …drawn at 1080 × 1920, full HD
 export const STRIP_BARS = 60;   // one bar per ~1/6 s across a 10 s clip
 
 /** Mixes two #rrggbb colors; t = share of `a`. */
@@ -46,9 +47,11 @@ const TAG = { bg: '#f7f9f8', ink: '#1b2824', muted: '#56665f', rule: '#c9d5cf' }
 export class ClipComposer {
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = CLIP_W;
-    this.canvas.height = CLIP_H;
+    this.canvas.width = CLIP_W * CLIP_SCALE;
+    this.canvas.height = CLIP_H * CLIP_SCALE;
     this.ctx = this.canvas.getContext('2d');
+    this.ctx.scale(CLIP_SCALE, CLIP_SCALE);
+    this.ctx.imageSmoothingQuality = 'high';
     this.strip = new SoundStrip();
   }
 

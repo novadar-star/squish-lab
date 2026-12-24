@@ -87,4 +87,6 @@ export const SQUISHIES = {
   },
 };
 
+for (const [key, type] of Object.entries(SQUISHIES)) type.key = key;
+
 export const DEFAULT_SQUISHY = 'mochi';

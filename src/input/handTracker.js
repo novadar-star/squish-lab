@@ -9,7 +9,8 @@ const PALM = [0, 5, 9, 13, 17];
 const EDGES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 
-const GRIP_ON = 0.14;          // grip above this counts as a squeeze
+const GRIP_ON = 0.35;          // grip above this starts a squeeze
+const GRIP_OFF = 0.22;         // ...and it lets go below this
 const LOST_AFTER_MS = 250;     // how long a hand can drop out before it lets go
 const FIST_CURL = 0.95;        // fingertip-to-wrist distance (in palm lengths) of a closed fist
 const OPEN_CURL = 1.85;        // ...and of a relaxed open hand
@@ -163,7 +164,7 @@ export class HandTracker {
     hand.lastSeen = now;
 
     const id = 'hand' + key, pressure = clamp((hand.grip - 0.1) / 0.8, 0.15, 1);
-    if (hand.grip > GRIP_ON) {
+    if (hand.grip > (this.squishy.isHeld(id) ? GRIP_OFF : GRIP_ON)) {
       if (this.squishy.isHeld(id)) this.squishy.move(id, hand.x, hand.y, pressure, now);
       else this.squishy.press(id, hand.x, hand.y, pressure, now);
     } else {

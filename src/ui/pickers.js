@@ -48,9 +48,17 @@ export function buildSquishyPicker(container, squishies, onPick) {
   for (const [key, type] of Object.entries(squishies)) {
     const b = card(key, type, '<canvas aria-hidden="true"></canvas>');
     container.appendChild(b);
-    drawThumbnail(b.querySelector('canvas'), type);
   }
+  drawSquishyCards(container, squishies);
   bindPick(container, onPick);
+}
+
+/** (Re)draws the pictures on the squishy cards. `gently` spreads them out so the page stays smooth. */
+export async function drawSquishyCards(container, squishies, { gently = false } = {}) {
+  for (const b of container.querySelectorAll('[data-v]')) {
+    if (gently) await new Promise((next) => setTimeout(next, 60));
+    drawThumbnail(b.querySelector('canvas'), squishies[b.dataset.v]);
+  }
 }
 
 export function buildFillingPicker(container, fillings, onPick) {

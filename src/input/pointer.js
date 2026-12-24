@@ -15,8 +15,10 @@ export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {
 
   canvas.addEventListener('pointerdown', (e) => {
     beforePress();
+    const at = toLocal(e.clientX, e.clientY);
+    if (!squishy.hits(...at)) return; // clicks on the empty background don't squish
     canvas.setPointerCapture(e.pointerId);
-    squishy.press(id(e), ...toLocal(e.clientX, e.clientY), pressure(e));
+    squishy.press(id(e), ...at, pressure(e));
     e.preventDefault();
   });
   canvas.addEventListener('pointermove', (e) => {

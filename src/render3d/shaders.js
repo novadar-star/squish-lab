@@ -1,0 +1,263 @@
+/**
+ * The shader code that turns a resting solid into a squished one, and gives each filling its surface.
+ * It is spliced into three's physical material, so lighting, gloss and reflections stay physically based.
+ *
+ * `deform` is the single source of truth for how the body moves: the skin, the beads, the seeds and
+ * the leaves all go through it, so nothing ever slides off the surface.
+ */
+export const MAX_CONTACTS = 24;
+
+const NOISE = /* glsl */`
+float h13(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float noise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+/* sharp valleys, like creased paper */
+float ridge(vec3 p) { return abs(2. * noise3(p) - 1.) * .65 + abs(2. * noise3(p * 2.1 + 7.) - 1.) * .35; }
+`;
+
+const SHARED = /* glsl */`
+uniform sampler2D uDamage;
+uniform vec4 uContact[${MAX_CONTACTS}];   // x, y (up), depth, seed
+uniform int uCount;
+uniform float uSoft, uCrush;
+float damageAt(vec2 p) { return texture2D(uDamage, p * .25 + .5).r; }
+`;
+
+export const VERTEX_PARS = /* glsl */`
+uniform sampler2D uOutline;                 // r: rest radius, g: springy offset, per angle
+uniform vec3 uScale;
+uniform float uFloor, uDepth, uHole;
+varying vec3 vRest;
+varying vec3 vRestN;
+varying float vPress;
+${NOISE}${SHARED}
+vec2 outlineAt(vec2 p) {
+  if (abs(p.y) < 1e-5) p.y = 1e-5;   // some drivers send atan(-0, x) the wrong way round
+  float a = atan(-p.y, p.x) / 6.2831853 * 256. + 256., i = floor(a);
+  return mix(texelFetch(uOutline, ivec2(int(i) & 255, 0), 0).rg, texelFetch(uOutline, ivec2((int(i) + 1) & 255, 0), 0).rg, a - i);
+}
+vec3 deform(vec3 p, vec3 n) {
+  vec2 o = outlineAt(p.xy);
+  float rr = length(p.xy) / o.r;
+  vec3 q = p;
+  q.xy *= 1. + (o.g / o.r) * smoothstep(0., .75, rr);
+  float front = smoothstep(-.35, .35, p.z / uDepth);
+  float press = 0.;
+  for (int i = 0; i < ${MAX_CONTACTS}; i++) {
+    if (i >= uCount) break;
+    vec4 c = uContact[i];
+    vec2 d = p.xy - c.xy;
+    float s = .2 + .07 * c.z, r2 = dot(d, d), w = exp(-r2 / (2. * s * s)), l = sqrt(r2);
+    float e = (l - s * 2.05) / (s * .6), rim = exp(-e * e);
+    q.z += (rim * .10 - w * .78) * c.z * uSoft * uDepth * front;
+    q.xy -= d * w * .30 * c.z * uSoft * front;
+    press += w * c.z;
+  }
+  // brittle fillings crumple: hard folds that cut across the body and roughen its edge
+  float broken = max(damageAt(p.xy), min(1., press) * uCrush * .8);
+  if (uCrush > 0. && broken > .01) {
+    float fold = ridge(p * 3.1 + 3.) - .42;
+    float fine = ridge(p * 7.3 + 11.) - .42;
+    // the thin inside wall of a ring creases less, or it would poke into the hole
+    q += n * uCrush * broken * mix(1., smoothstep(uHole, uHole + .28, rr), step(.01, uHole)) * (fold * .34 + fine * .11);
+  }
+  q *= uScale;
+  q.y -= uFloor;
+  return q;
+}
+/* deformed point and its true normal, from two tiny steps along the resting surface */
+void surfaceAt(vec3 p, vec3 n, out vec3 q, out vec3 nn) {
+  vec3 t = normalize(abs(n.y) < .9 ? cross(vec3(0., 1., 0.), n) : cross(vec3(1., 0., 0.), n)), b = cross(n, t);
+  const float e = .012;
+  q = deform(p, n);
+  vec3 u = deform(p + t * e, n) - q, v = deform(p + b * e, n) - q;
+  nn = normalize(cross(u, v));
+}
+`;
+
+/** The skin: every vertex goes through `deform`. */
+export const SKIN_NORMAL = /* glsl */`
+vec3 dPos, objectNormal;
+surfaceAt(position, normal, dPos, objectNormal);
+vRest = position; vRestN = normal;
+vPress = 0.;
+for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec4 c = uContact[i]; vec2 d = position.xy - c.xy; vPress += c.z * exp(-dot(d, d) / .085); }
+vPress *= smoothstep(-.2, .3, position.z);
+`;
+export const SKIN_POSITION = 'vec3 transformed = dPos;';
+
+/** Small solid pieces (beads, seeds, sprinkles…): anchored to the surface, tilted with it. */
+export const PIECE_PARS = /* glsl */`
+attribute vec3 aAt, aUp, aSize, aTint;
+attribute float aTurn;
+varying vec3 vTint;
+`;
+export const PIECE_NORMAL = /* glsl */`
+vec3 anchor, up;
+surfaceAt(aAt, aUp, anchor, up);
+vec3 tx = normalize(abs(up.y) < .95 ? cross(vec3(0., 1., 0.), up) : cross(vec3(1., 0., 0.), up)), ty = cross(up, tx);
+float ct = cos(aTurn), st = sin(aTurn);
+mat3 basis = mat3(tx * ct + ty * st, ty * ct - tx * st, up);
+vec3 objectNormal = basis * (normal / aSize);
+vTint = aTint; vRest = aAt; vRestN = aUp; vPress = 0.;
+for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec4 c = uContact[i]; vec2 d = aAt.xy - c.xy; vPress += c.z * exp(-dot(d, d) / .085); }
+vPress *= smoothstep(-.2, .3, aAt.z);
+`;
+export const PIECE_POSITION = 'vec3 transformed = anchor + basis * (position * aSize);';
+
+export const FRAGMENT_PARS = /* glsl */`
+varying vec3 vRest;
+varying vec3 vRestN;
+varying float vPress;
+uniform sampler2D uDecal, uFace;
+uniform vec4 uFaceBox;       // center x, y, half size, on/off
+uniform vec4 uLook;          // sheen, grain, pore size, glow
+uniform vec4 uFill;          // plates, gel, jelly, crystals
+uniform float uTime, uDecalRough;
+${NOISE}${SHARED}
+float gHeight, gOcc, gCrack, gFace;
+vec2 gLean;
+/* canvas textures arrive premultiplied and in sRGB, so edges filter cleanly */
+vec3 painted(vec4 c) { return pow(c.rgb / max(c.a, .004), vec3(2.2)); }
+/* Voronoi: x = distance to the nearest edge, yz = the cell's own random pair, w = that edge's */
+vec4 cells(vec2 p) {
+  vec2 i = floor(p), f = fract(p), near = vec2(0.), cell = vec2(0.); float best = 9.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(x, y), o = g + h22(i + g) - f; float d = dot(o, o);
+    if (d < best) { best = d; near = o; cell = i + g; }
+  }
+  float edge = 9.; vec2 other = vec2(0.);
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    vec2 g = vec2(x, y), o = g + h22(i + g) - f;
+    if (dot(o - near, o - near) > 1e-4) { float e = dot(.5 * (o + near), normalize(o - near)); if (e < edge) { edge = e; other = i + g; } }
+  }
+  return vec4(edge, h22(cell + 17.), h22(cell + other + 5.).x); // the sum is the same from both sides
+}
+vec3 bump(vec3 n, float h) {
+  vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, n), r2 = cross(n, px);
+  float det = dot(px, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g);
+}
+`;
+
+/** Color, relief and cracks of the skin; runs right after the base color is known. */
+export const SKIN_COLOR = /* glsl */`
+vec3 body = diffuseColor.rgb;
+float broken = damageAt(vRest.xy), nvw = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), press = clamp(vPress, 0., 1.2);
+gHeight = 0.; gCrack = 0.; gFace = 0.; gLean = vec2(0.);
+gOcc = 1. - .42 * smoothstep(.1, 1.1, press);
+vec2 uv = vRest.xy * .25 + .5;
+vec4 decal = vRest.z > -.25 ? texture2D(uDecal, uv) : vec4(0.);
+decal.rgb = painted(decal);
+// skin tone drifts a little, the way real foam and dough do
+body *= .965 + .07 * noise3(vRest * 2.6 + 4.);
+// pressed foam deepens in its own color instead of turning grey
+vec3 deep = pow(body, vec3(1.45)) * .92;
+body = mix(body, deep, .55 * smoothstep(0., 1., press));
+// fine texture: open pores that show most where the foam is squeezed
+float grain = noise3(vRest * uLook.z) * .6 + noise3(vRest * uLook.z * 2.3) * .4;
+float pore = smoothstep(.62, .82, noise3(vRest * uLook.z * 1.5 + 9.));
+float dry = 1. - .85 * max(uFill.y, uFill.z);
+#if defined(DECO_DONUT) || defined(DECO_PAW)
+  dry *= 1. - .85 * decal.a;   // glaze and pads are smooth
+#endif
+gHeight += (grain * .0013 - pore * .0020 * (.5 + press)) * uLook.y * dry;
+body *= 1. - pore * .10 * uLook.y * dry * (.4 + press);
+#ifdef DECO_BUTTER
+  // the paper wrapper: crinkled, with a torn top edge
+  float paper = decal.a;
+  broken *= 1. - paper;
+  gHeight += paper * (ridge(vRest * vec3(2.6, 4.2, 2.6)) * .03 + ridge(vRest * 8.) * .008 + .012);
+#endif
+#ifdef DECO_BUN
+  gHeight += ridge(vRest * 5.) * .010;
+#endif
+body = mix(body, decal.rgb, decal.a);
+if (uFill.x > .5) {
+  // wax: a thin pale shell that snaps into plates. Few big plates first, then smaller ones.
+  vec2 w = vRest.xy * (1. + .35 * dot(vRest.xy, vRest.xy)) + .05 * vec2(noise3(vRest * 6.), noise3(vRest * 6. + 20.));
+  vec4 big = cells(w * 4.6), small = cells(w * 10.5 + 5.);
+  // every edge gives way at its own moment, so the break spreads unevenly
+  float open1 = smoothstep(.06 + .34 * big.w, .34 + .50 * big.w, broken), open2 = smoothstep(.34 + .5 * small.w, .62 + .5 * small.w, broken);
+  float vary = .55 + .9 * noise3(vRest * 9.);
+  // never thinner than a pixel, or fine cracks would shimmer and break into dots
+  float px = length(fwidth(w)), aa1 = px * 4.6, aa2 = px * 10.5;
+  float w1 = max(.034 * open1 * vary, aa1 * .6), w2 = max(.040 * open2 * vary, aa2 * .6);
+  float gap1 = 1. - smoothstep(w1 - aa1 * .5, w1 + aa1 * .9 + .008, big.x);
+  float gap2 = 1. - smoothstep(w2 - aa2 * .5, w2 + aa2 * .9 + .012, small.x);
+  gCrack = max(gap1 * smoothstep(.02, .25, open1), gap2 * smoothstep(.02, .3, open2));
+  // stressed wax turns milky next to a break
+  float stress = max((1. - smoothstep(.02, .20, big.x)) * open1, (1. - smoothstep(.02, .22, small.x)) * open2);
+  float broke = smoothstep(.12, .7, broken);
+  vec3 shell = mix(body, vec3(1.), .10 + .10 * broke + .42 * stress);
+  body = mix(shell, pow(body, vec3(1.9)) * .80, gCrack);
+  // each plate settles at its own small angle, so it catches the light differently from its neighbor
+  gLean = (big.yz - .5) * broke * .62 + (small.yz - .5) * smoothstep(.45, 1., broken) * .5;
+  gHeight -= gCrack * .012;
+  gOcc *= 1. - .35 * gCrack;
+}
+if (uFill.w > .5) { gHeight += noise3(vRest * 70.) * .008; }
+if (uFill.y > .5) {
+  // gel: a thick film with slow waves in it
+  gHeight += noise3(vRest * 4.5 + vec3(0., uTime * .03, 0.)) * .05 * smoothstep(.1, .55, nvw);
+}
+if (uFill.z > .5) {
+  // jelly: light pools at the bottom, color gathers at the thick edges
+  body = mix(pow(body, vec3(1.9)), body, smoothstep(.05, .75, nvw));
+  // bubbles hanging at different depths, shifted by the view so they sit inside
+  vec3 vdir = normalize(vViewPosition);
+  for (int k = 0; k < 3; k++) {
+    float layer = float(k);
+    vec2 bp = (vRest.xy - vdir.xy * (.10 + .14 * layer)) * (3.2 + 1.7 * layer) + layer * 7.7;
+    vec2 ci = floor(bp), rnd = h22(ci + 3.);
+    float br = .10 + .20 * rnd.x, bd = length(fract(bp) - .5 - (rnd - .5) * .35);
+    float on = step(.52, h22(ci + 40.).y) * smoothstep(1., .7, length(vRest.xy) / 1.05);
+    float ring = smoothstep(br, br - .05, bd) * smoothstep(br - .16, br - .02, bd);
+    float core = smoothstep(br, br - .04, bd);
+    body = mix(body, body * 1.25 + .10, core * on * (.35 - .08 * layer));
+    body += ring * on * (.28 - .07 * layer);
+    vec2 glint = fract(bp) - .5 - (rnd - .5) * .35 - vec2(-.35, .4) * br;
+    body += smoothstep(br * .28, br * .10, length(glint)) * on * .55;
+  }
+}
+if (uFaceBox.w > .5 && vRest.z > 0.) {
+  vec2 fu = (vRest.xy - uFaceBox.xy) / uFaceBox.z * .5 + .5;
+  if (fu.x > 0. && fu.y > 0. && fu.x < 1. && fu.y < 1.) {
+    vec4 face = texture2D(uFace, fu);
+    gFace = face.a;
+    body = mix(body, painted(face), face.a);
+  }
+}
+diffuseColor.rgb = clamp(body, 0., 1.);
+`;
+
+export const SKIN_ROUGH = /* glsl */`
+roughnessFactor = mix(roughnessFactor, uDecalRough, decal.a * (1. - max(uFill.y, uFill.z)));
+roughnessFactor = clamp(roughnessFactor + gCrack * .35 + press * .12 * dry - gFace * .25, .06, 1.);
+`;
+
+/** Light that seems to come through the body: warm at the thin edges, strongest in wet fillings. */
+export const SKIN_GLOW = /* glsl */`
+{
+  float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+  float glow = uLook.w * (1. + 1.1 * uFill.z);
+  vec3 through = pow(diffuseColor.rgb, vec3(1.25));
+  totalEmissiveRadiance += through * glow * (.24 + .55 * pow(1. - nv, 2.) + uFill.z * 1.1 * smoothstep(.55, -.75, vRest.y)) * gOcc * (1. - decal.a * .5);
+}
+`;
+export const SKIN_OCC = /* glsl */`
+// shade falls in the body's own color, the way light bounces around inside a dent
+vec3 occ = pow(max(diffuseColor.rgb, .02), vec3((1. - gOcc) * 1.5)) * mix(1., gOcc, .4);
+// thin, soft things glow in their own color where they're dim, instead of going grey
+const vec3 LUM = vec3(.3, .59, .11);
+float own = dot(diffuseColor.rgb, LUM) + .001, lit = clamp(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, LUM) / own, 0., 1.);
+vec3 rich = pow(max(diffuseColor.rgb, .002), vec3(1. + 1.5 * (1. - lit)));
+occ *= mix(vec3(1.), rich * (own / (dot(rich, LUM) + .001)) / max(diffuseColor.rgb, .02), .8);
+reflectedLight.indirectDiffuse *= occ; reflectedLight.directDiffuse *= occ;
+reflectedLight.indirectSpecular *= gOcc * (1. - gCrack * .8);
+`;

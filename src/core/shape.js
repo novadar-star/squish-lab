@@ -7,7 +7,7 @@ export const SHAPE_RES = 96;
 const CURVES = {
   heart: () => (t) => [
     16 * Math.sin(t) ** 3,
-    -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) + 1.2,
+    -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) + 0.4,
   ],
   berry: () => (t) => {
     const c = Math.cos(t), s = Math.sin(t);
@@ -33,13 +33,23 @@ export function makeShape(def, n = SHAPE_RES) {
   const curve = (CURVES[def.kind] || CURVES.super)(def);
   const r = new Float32Array(n);
   const samples = 6000;
-  for (let i = 0; i < samples; i++) {
+  // Walk the curve and fill every angle it passes. Boxy curves race along their flat sides, so
+  // neighboring samples can be many angles apart: interpolate the straight line between them.
+  let [px, py] = curve(0);
+  for (let i = 1; i <= samples; i++) {
     const [x, y] = curve((i / samples) * TAU);
-    const j = Math.round(((Math.atan2(y, x) / TAU) * n + n) % n) % n;
-    r[j] = Math.max(r[j], Math.hypot(x, y));
-  }
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < n; i++) if (!r[i]) r[i] = (r[(i + n - 1) % n] + r[(i + 1) % n]) / 2;
+    const from = (Math.atan2(py, px) / TAU) * n;
+    let to = (Math.atan2(y, x) / TAU) * n;
+    if (to - from > n / 2) to -= n; else if (from - to > n / 2) to += n;
+    const lo = Math.ceil(Math.min(from, to)), hi = Math.floor(Math.max(from, to));
+    for (let j = lo; j <= hi; j++) {
+      const a = (j / n) * TAU, c = Math.cos(a), s = Math.sin(a), dx = x - px, dy = y - py;
+      const den = c * dy - s * dx;
+      const hit = Math.abs(den) < 1e-12 ? Math.hypot(x, y) : (px * dy - py * dx) / den; // ray meets segment
+      const k = ((j % n) + n) % n;
+      r[k] = Math.max(r[k], hit);
+    }
+    px = x; py = y;
   }
   let mean = 0;
   for (const v of r) mean += v;

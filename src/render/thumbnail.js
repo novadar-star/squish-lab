@@ -6,16 +6,22 @@ import { drawExpression } from './expression.js';
 
 const RES = 64;
 
+let portrait = null;
+/** Hands over to the 3D renderer once it has loaded: fn(canvas, type, { size, dpr, color, expr, filling }). */
+export function setPortraits(fn) { portrait = fn; }
+
 /**
  * Small static preview of a squishy: picker cards, and the shelf portraits.
  * @param opts.size        CSS pixels (square)
  * @param opts.color       body color (defaults to the squishy's own)
  * @param opts.expr        a face expression to draw (characters/roster.js), or none
+ * @param opts.filling     the filling's key, for portraits of a character at home (3D only)
  * @param opts.silhouette  a flat shape in this color, for characters not found yet
  */
-export function drawThumbnail(canvas, type, { size = 38, color = type.color, expr = null, silhouette = null } = {}) {
+export function drawThumbnail(canvas, type, { size = 38, color = type.color, expr = null, silhouette = null, filling = null } = {}) {
   const SIZE = 38; // geometry is laid out in a 38px box…
   const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (portrait && !silhouette && portrait(canvas, type, { size, dpr, color, expr, filling })) return;
   canvas.width = size * dpr;
   canvas.height = size * dpr;
   const g = canvas.getContext('2d');

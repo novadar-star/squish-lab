@@ -65,7 +65,7 @@ export class ClipRecorder {
     const stream = this.canvas.captureStream(30);
     for (const track of this.audio?.getAudioTracks() ?? []) stream.addTrack(track);
     const chunks = [];
-    const recorder = new MediaRecorder(stream, { mimeType: this.mime, videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 128_000 });
+    const recorder = new MediaRecorder(stream, { mimeType: this.mime, videoBitsPerSecond: 10_000_000, audioBitsPerSecond: 192_000 });
     this.recorder = recorder;
     this.startedAt = performance.now();
     return new Promise((resolve, reject) => {
