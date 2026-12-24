@@ -6,6 +6,7 @@ import { TAU } from '../core/math.js';
 const VIEW = 1.42;            // half the 3D view, relative to the body's reach: room for bulges, leaves and beads
 const SWAY = 0.13;            // how far the 3D body turns toward the pointer (radians)
 const SLOW_FRAME = 1 / 40;    // a steady average worse than this lowers the 3D resolution one step
+const HOPELESS_FRAME = 1 / 12; // still worse than this at the lowest resolution: use the 2D drawing
 
 /**
  * Draws the squishy onto a canvas: the cartoon look with 2D layers, the realistic look by copying
@@ -38,7 +39,8 @@ export class Renderer {
     this.resize();
   }
 
-  useStudio(studio) { this.studio = studio; this.cleared = true; }
+  /** @param insist keep full 3D quality however slow it is (?quality=high, for screenshots) */
+  useStudio(studio, insist = false) { Object.assign(this, { studio, insist, warming: true, cleared: true }); }
 
   /** Raises the pixel density so a recorded clip is drawn at full HD even on a standard screen. */
   setSharp(on, radius = this.radius) {
@@ -167,13 +169,20 @@ export class Renderer {
     this.view.tilt += (tilt - this.view.tilt) * k;
   }
 
-  /** Watches real frame times; a device that can't keep up gets a slightly softer 3D image. */
+  /**
+   * Watches real frame times. A device that can't keep up gets a slightly softer 3D image, and one
+   * with no usable graphics chip goes back to the 2D drawing.
+   */
   keepPace(dt) {
     if (!this.real || document.hidden) return;
     this.pace.time += dt; this.pace.frames++;
-    if (this.pace.frames < 50) return;
-    if (this.pace.time / this.pace.frames > SLOW_FRAME && this.quality > 0.5) this.quality -= 0.25;
+    if (this.pace.frames < 50 && this.pace.time < 3) return;
+    const average = this.pace.time / this.pace.frames;
     this.pace = { time: 0, frames: 0 };
+    if (this.warming) { this.warming = false; return; } // the first stretch includes one-time setup
+    if (this.insist || this.sharp) return;
+    if (average > SLOW_FRAME && this.quality > 0.5) this.quality -= 0.25;
+    else if (average > HOPELESS_FRAME) { this.studio = null; this.cleared = true; }
   }
 
   #drawReal(squishy, look, time, hands, accent) {

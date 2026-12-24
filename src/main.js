@@ -487,7 +487,7 @@ function shouldDraw() {
 }
 
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const elapsed = (now - last) / 1000, dt = Math.min(0.05, elapsed);
   last = now;
   frameCount++;
   renderer.tick(dt);
@@ -497,7 +497,7 @@ function frame(now) {
   if (dt > 0) sound.update(dt);
   squishy.fadeCracks(dt);
 
-  renderer.keepPace(dt);
+  renderer.keepPace(elapsed);
   renderer.sway(hover, dt, REDUCED.matches);
   if (renderer.moving) dirty = true;
   const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
@@ -533,7 +533,7 @@ requestAnimationFrame(frame);
 // ---- 3D: loads after the page is usable; without WebGL the 2D drawing simply stays ----
 import('./render3d/studio.js').then(({ Studio }) => {
   const studio = new Studio();
-  renderer.useStudio(studio);
+  renderer.useStudio(studio, new URLSearchParams(location.search).get('quality') === 'high');
   setPortraits((canvas, type, { filling, ...opts }) => {
     if (studio.lost) return false;
     studio.portrait(canvas, type, FILLINGS[filling] ?? FILLINGS.butter, opts);

@@ -181,25 +181,29 @@ body = mix(body, decal.rgb, decal.a);
 if (uFill.x > .5) {
   // wax: a thin pale shell that snaps into plates. Few big plates first, then smaller ones.
   vec2 w = vRest.xy * (1. + .35 * dot(vRest.xy, vRest.xy)) + .05 * vec2(noise3(vRest * 6.), noise3(vRest * 6. + 20.));
+  float px = length(fwidth(w));
+  body = mix(body, vec3(1.), .10);
+  if (broken > .015) {   // whole wax skips all of this
   vec4 big = cells(w * 4.6), small = cells(w * 10.5 + 5.);
   // every edge gives way at its own moment, so the break spreads unevenly
   float open1 = smoothstep(.06 + .34 * big.w, .34 + .50 * big.w, broken), open2 = smoothstep(.34 + .5 * small.w, .62 + .5 * small.w, broken);
   float vary = .55 + .9 * noise3(vRest * 9.);
   // never thinner than a pixel, or fine cracks would shimmer and break into dots
-  float px = length(fwidth(w)), aa1 = px * 4.6, aa2 = px * 10.5;
-  float w1 = max(.034 * open1 * vary, aa1 * .6), w2 = max(.040 * open2 * vary, aa2 * .6);
+  float aa1 = px * 4.6, aa2 = px * 10.5;
+  float w1 = max(.034 * open1 * vary, aa1 * .5), w2 = max(.040 * open2 * vary, aa2 * .5);
   float gap1 = 1. - smoothstep(w1 - aa1 * .5, w1 + aa1 * .9 + .008, big.x);
   float gap2 = 1. - smoothstep(w2 - aa2 * .5, w2 + aa2 * .9 + .012, small.x);
   gCrack = max(gap1 * smoothstep(.02, .25, open1), gap2 * smoothstep(.02, .3, open2));
   // stressed wax turns milky next to a break
   float stress = max((1. - smoothstep(.02, .20, big.x)) * open1, (1. - smoothstep(.02, .22, small.x)) * open2);
   float broke = smoothstep(.12, .7, broken);
-  vec3 shell = mix(body, vec3(1.), .10 + .10 * broke + .42 * stress);
+  vec3 shell = mix(body, vec3(1.), .10 * broke + .42 * stress);
   body = mix(shell, pow(body, vec3(1.9)) * .80, gCrack);
   // each plate settles at its own small angle, so it catches the light differently from its neighbor
   gLean = (big.yz - .5) * broke * .62 + (small.yz - .5) * smoothstep(.45, 1., broken) * .5;
   gHeight -= gCrack * .012;
   gOcc *= 1. - .35 * gCrack;
+  }
 }
 if (uFill.w > .5) { gHeight += noise3(vRest * 70.) * .008; }
 if (uFill.y > .5) {
