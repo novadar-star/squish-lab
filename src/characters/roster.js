@@ -28,7 +28,7 @@ export const BEFRIEND_SQUISHES = 5;
 export const CHARACTERS = [
   {
     id: 'pip', name: 'Pip', archetype: 'The sleepy one', home: { type: 'mochi', filling: 'jelly' },
-    blurb: 'Would like five more minutes. Squishes back very slowly.',
+    blurb: 'Would like five more minutes. Nods off whenever you leave it alone.',
     favorite: 'Jelly. The bubbles sound like snoring.',
     quirks: [
       { id: 'shut', text: 'shuts its eyes after every squish', hint: 'Squish Pip, then watch its face.' },

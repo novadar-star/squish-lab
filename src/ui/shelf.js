@@ -15,7 +15,7 @@ export function bindShelf({ dialog, button, count, grid, progress, profile, coll
   const met = (c) => collection.has(c.id) || current()?.id === c.id;
   const portrait = (canvas, c, size, pressed = false) => {
     const type = squishies[c.home.type];
-    if (met(c)) drawThumbnail(canvas, type, { size, expr: pressed ? c.press : c.idle });
+    if (met(c)) drawThumbnail(canvas, type, { size, expr: pressed ? c.press : c.idle, filling: c.home.filling });
     else drawThumbnail(canvas, type, { size, silhouette: silhouette() });
   };
 

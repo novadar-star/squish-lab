@@ -9,7 +9,8 @@ import { SoundDriver } from './audio/driver.js';
 import { Renderer } from './render/renderer.js';
 import { bindPointerInput } from './input/pointer.js';
 import { HandTracker } from './input/handTracker.js';
-import { buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
+import { setPortraits } from './render/thumbnail.js';
+import { drawSquishyCards, buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
 import { bindToggle, bindSegmented } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
 import { renderCameraStatus, renderHands } from './ui/panels.js';
@@ -55,7 +56,12 @@ const squishy = new Squishy(SQUISHIES[settings.type], FILLINGS[settings.filling]
 const audio = new AudioEngine();
 audio.setMuted(settings.muted);
 audio.setBody(squishy.type);
-const sound = new SoundDriver(audio, squishy, { onCrunch: (i) => { if (settings.haptics) buzz(i); } });
+const sound = new SoundDriver(audio, squishy, {
+  onCrunch: (i) => {
+    if (settings.haptics) buzz(i);
+    if (squishy.filling.crush && !REDUCED.matches) squishy.jolt(i * squishy.filling.crush); // you see each crunch, not just hear it
+  },
+});
 const renderer = new Renderer($('stage-canvas'));
 const hud = new Hud({ wordmark: $('wordmark'), subtitle: $('subtitle'), squishes: null, hint: $('hint') });
 // the hint teaches the toy once; returning visitors never see it again
@@ -371,11 +377,13 @@ const readTheme = () => {
   theme = { mat: get('--mat'), ink: get('--ink'), muted: get('--muted'), panel: get('--panel'), line: get('--line'), accent: get('--accent'), dark: DARK.matches };
 };
 DARK.addEventListener?.('change', () => { theme = null; });
+// clips are full HD whatever the screen
+const onRecording = (on) => { renderer.setSharp(on, squishy.R); };
 const stageInfo = () => ({ canvas: renderer.canvas, center: renderer.center, radius: squishy.R, dpr: renderer.dpr });
 const record = bindRecord({
   button: $('record-button'), dialog: $('clip-dialog'), video: $('clip-video'),
   post: $('clip-post'), save: $('clip-save'), discard: $('clip-discard'),
-  stage, audio, toast, stageInfo,
+  stage, audio, toast, stageInfo, onRecording,
   unmute: () => setMuted(false),
   info: () => {
     if (!theme) readTheme();
@@ -410,6 +418,15 @@ const tracker = new HandTracker({
   onStatus: (msg, isError) => renderCameraStatus($('camera-status'), msg, isError),
   onHands: (hands) => renderHands(handEls, hands),
 });
+const cameraOn = (on) => {
+  $('camera-quick').setAttribute('aria-pressed', String(on));
+  $('camera-quick').lastElementChild.textContent = on ? 'Stop hands' : 'Use hands';
+};
+$('camera-quick').addEventListener('click', () => {
+  setPanelOpen(true); // status and grip meters live there
+  $('camera-button').closest('.group').scrollIntoView({ block: 'nearest' });
+  $('camera-button').click();
+});
 $('camera-button').addEventListener('click', async () => {
   const button = $('camera-button');
   uiClick(true);
@@ -419,6 +436,7 @@ $('camera-button').addEventListener('click', async () => {
     $('camera-preview').classList.remove('open');
     $('hands').hidden = true;
     button.textContent = 'Turn on camera';
+    cameraOn(false);
     renderCameraStatus($('camera-status'), '');
     return;
   }
@@ -429,6 +447,7 @@ $('camera-button').addEventListener('click', async () => {
   if (!ok) { $('camera-preview').classList.remove('open'); return; }
   $('hands').hidden = false;
   button.textContent = 'Turn off camera';
+  cameraOn(true);
 });
 
 // ---- keep the squishy clear of the title and buttons, whatever their size (long names wrap on small phones) ----
@@ -468,7 +487,7 @@ function shouldDraw() {
 }
 
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const elapsed = (now - last) / 1000, dt = Math.min(0.05, elapsed);
   last = now;
   frameCount++;
   renderer.tick(dt);
@@ -478,6 +497,8 @@ function frame(now) {
   if (dt > 0) sound.update(dt);
   squishy.fadeCracks(dt);
 
+  renderer.keepPace(elapsed);
+  renderer.sway(hover, dt, REDUCED.matches);
   if (renderer.moving) dirty = true;
   const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
   const watch = hover ?? (touchAt && now - touchAt.t < 2500 ? touchAt.at : null);
@@ -508,3 +529,17 @@ setColor(settings.color);
 syncLabels();
 setMuted(settings.muted);
 requestAnimationFrame(frame);
+
+// ---- 3D: loads after the page is usable; without WebGL the 2D drawing simply stays ----
+import('./render3d/studio.js').then(({ Studio }) => {
+  const studio = new Studio();
+  renderer.useStudio(studio, new URLSearchParams(location.search).get('quality') === 'high');
+  setPortraits((canvas, type, { filling, ...opts }) => {
+    if (studio.lost) return false;
+    studio.portrait(canvas, type, FILLINGS[filling] ?? FILLINGS.butter, opts);
+    return true;
+  });
+  drawSquishyCards(typeList, SQUISHIES, { gently: true });
+  shelf.refresh();
+  document.fonts?.ready.then(() => studio.repaint()); // the butter wrapper is printed with the page's font
+}).catch((e) => console.info('Squish Lab: 3D is off, using the 2D look.', e?.message ?? e));

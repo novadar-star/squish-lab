@@ -4,16 +4,16 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 
 - **8 characters to find**: some squishy + filling pairs have someone living in them (Pip the sleepy mochi, Crusty the grumpy bun, Berrice the strawberry who faints after a hard squish…). Make the pair and you meet them; squish them 5 times and they join your **Collection**. Each has its own face at rest, while squished and after you let go, its own little synthesized voice, and 2–3 **quirks** to witness. Some show on the first squish; the secret ones take curiosity (leave Pip alone and it dozes off, squish Wobble ten times fast and it gets giddy). The collection shows silhouettes with a clue for the rest, each character's card back (where they live, their favorite, which quirks you've seen with hints for the rest), lets you visit any friend, and makes a shareable 4:5 character card. Progress is saved on this device only
 - **The blister label**: the printed card under the squishy carries its name, series number and contents (each part opens its picker), and the same label watermarks every recorded clip
-- **Record**: tap Record, squish, and get a 9:16 clip (MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
+- **Record**: tap Record, squish, and get a full HD 9:16 clip (1080 × 1920, MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
 
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
 - **6 fillings**, each a different sound recipe: wax coat, floam, sugar scrub, vaseline, jelly, butter slime
 - Any squishy works with any filling. The filling makes the core sound; the body re-voices it and adds its own layer (glaze shatter, crust crackle, squeaks, heartbeat, foam sighing back in)
 - **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides
 - **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device)
-- Crunch coats and glazes crack during a long squeeze and re-form while the squishy rests, so every new squeeze crunches
-- **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents, with foam pores and creases showing inside each one
-- Realistic 3D or cartoon look, custom colors, optional cute face, haptics on phones
+- **You see the crunch, not just hear it**: wax breaks into plates along real cracks, floam beads and sugar crystals crowd into the dent, and the body jolts with each crunch sound. Crunch coats re-form while the squishy rests, so every new squeeze crunches
+- **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents
+- **Real 3D bodies**: textured, softly lit, and they turn a little toward your pointer. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
 - **Shuffle**: one tap for a random squishy, filling and color
 - **Pressing reads as pressing**: the body flattens and spreads on its surface, and the art under your finger (pads, seeds, sprinkles, beads, face) is pulled in and compressed
 - **First tap is the first squish**: no blocking start screen; the tap that turns sound on squishes right where you touched
@@ -23,13 +23,13 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **Squish counter** with milestone toasts, and a phone-first layout where the controls live in a swipe-up sheet
 - **Full-screen mode**: hide the options panel (button at top right, or press O) and the squishy takes the whole screen
 
-No framework, no build step, no dependencies. Plain ES modules and the Web Audio API.
+No framework and no build step. Plain ES modules, the Web Audio API, and one vendored library: a trimmed copy of [three.js](https://threejs.org) in `vendor/three/` for the 3D.
 
 ## Run it
 
 ```bash
 npm run dev      # serves the folder at http://localhost:5173
-npm test         # unit tests for shapes, physics and config (Node 21+)
+npm test         # unit tests for shapes, physics, 3D bodies and config (Node 21+)
 ```
 
 Any static server works (`python3 -m http.server`, VS Code Live Server, etc.). Opening `index.html` straight from disk won't work because browsers block ES modules on `file://`.
@@ -58,8 +58,9 @@ core/squishy.js ── physics: springy outline + squash spring, 120 Hz fixed st
         ├──────────────────────────────┐
         ▼                              ▼
 audio/driver.js                   render/renderer.js
-  squeeze "work" ─► grains,          layered canvas drawing
-  bubbles, squelch, body voices      (shape, surface art, dents, highlights)
+  squeeze "work" ─► grains,          the 3D body (render3d/studio.js), drawn
+  bubbles, squelch, body voices      onto the stage canvas; 2D drawing for the
+                                     cartoon look and when WebGL is missing
         │
         ▼
 audio/engine.js ── Web Audio graph: sources → body resonance → body tone → master
@@ -68,6 +69,8 @@ audio/engine.js ── Web Audio graph: sources → body resonance → body tone
 **Why the crunch sounds right:** every contact's squeeze work (press speed, release speed, drag speed × depth) fills an accumulator. Each time it crosses 1, a cluster of 1–9 bandpassed noise grains fires, a few milliseconds each, decaying in a burst. Faster, harder squeezing fills it faster, so crunch density follows your hand the way a real crunch coat does.
 
 **Why each squishy sounds different:** all sound passes through the squishy's body: a resonant peak and a tone cutoff (the butter block is muffled, the dice cube is bright and hollow). Bodies also add a signature voice and, optionally, a surface crunch of their own that wears independently of the filling.
+
+**How the 3D works:** each body's outline is inflated into a solid, then carved (pores, pads, dice pips, seeds). A press bends the surface in the vertex shader, and beads and seeds follow the same bend. `core/damage.js` remembers where the coat has been broken; the shader turns that into wax plates and cracks, and it heals over a few seconds. If a device can't keep up, the 3D is drawn at a lower resolution first, and the 2D drawing takes over if even that is too slow. Add `?quality=high` to the address to switch this off, for example for screenshots.
 
 ## Project layout
 
@@ -82,11 +85,13 @@ src/
   config/
     squishies.js        bodies: shape, motion, body sound   ← add squishies here
     fillings.js         fillings: sound recipe + feel       ← add fillings here
+    bodies3d.js         3D look of each squishy and filling ← and give them their look here
     palette.js          swatches and fixed colors
   core/
     math.js             small helpers
     shape.js            shape definitions → radius-per-angle tables
     squishy.js          physics and contacts (no DOM, unit-tested)
+    damage.js           where the coat is broken, and how it heals (unit-tested)
     settings.js         load/save preferences
   audio/
     engine.js           Web Audio graph and primitives (grain, burst, tone)
@@ -103,6 +108,12 @@ src/
     color.js            color shading helpers
     thumbnail.js        picker card previews and collection portraits
     expression.js       draws a face: eyes, mouth, cheeks for one expression
+  render3d/
+    studio.js           the 3D scene: lights, camera, drawing one squishy, small portraits
+    solid.js            outline → inflated, carved 3D mesh (no DOM, unit-tested)
+    pieces.js           where beads, crystals, seeds and sprinkles sit (unit-tested)
+    decals.js           printed surface art: face, icing, pads, butter wrapper
+    shaders.js          the press bend, wax plates, cracks and finish
   media/
     recorder.js         MediaRecorder wrapper, container choice, file names
     clip.js             composes the 9:16 clip frame: the squishy and its blister label with the sound strip
@@ -130,6 +141,8 @@ src/
     toast.js            one-line notices
     visitors.js         talks to /api/visit, batches squishes
     environment.js      in-app browser detection (camera hint)
+vendor/
+  three/                the parts of three.js used here, bundled (MIT license)
 api/
   visit.js              visitor + squish counter (Vercel Function, Upstash Redis)
 tests/                  node:test unit tests
@@ -138,11 +151,12 @@ tests/                  node:test unit tests
 ## Adding a squishy
 
 1. Add an entry to `src/config/squishies.js`: name, default color, `shape`, how it recovers (`rise`), and its body sound (`snd`). The comment at the top of the file explains each field.
-2. For custom surface art, add a drawer to `src/render/decorations.js` and set `deco` to its name.
-3. Run `npm test`. The config tests check that the new entry has everything the physics, renderer and audio need.
+2. Add the same key to `src/config/bodies3d.js` for its 3D look: depth, texture and sheen.
+3. For custom surface art in the 2D look, add a drawer to `src/render/decorations.js` and set `deco` to its name.
+4. Run `npm test`. The config tests check that the new entry has everything the physics, renderer and audio need.
 
-Adding a filling works the same way in `src/config/fillings.js`.
+Adding a filling works the same way in `src/config/fillings.js` and `FILLING3D` in `bodies3d.js`.
 
 ## Credits
 
-Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (loaded from jsDelivr on first use of camera mode). Fonts: Mochiy Pop One and Zen Maru Gothic (SIL Open Font License), self-hosted as Latin subsets in `fonts/`, so the page makes no font requests to third parties.
+3D by [three.js](https://threejs.org) (MIT license). Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (loaded from jsDelivr on first use of camera mode). Fonts: Mochiy Pop One and Zen Maru Gothic (SIL Open Font License), self-hosted as Latin subsets in `fonts/`, so the page makes no font requests to third parties.

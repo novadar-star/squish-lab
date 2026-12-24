@@ -18,7 +18,7 @@
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A glossy pink squishy pressed in the middle, with a finger dent and foam texture showing.">
+  <meta property="og:image:alt" content="A pink mochi squishy with a scrunched-up face, its wax coat cracked into plates where it is being pressed.">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/layout.css">
   <link rel="stylesheet" href="styles/components.css">
+  <link rel="modulepreload" href="vendor/three/three.js">
   <script type="module" src="src/main.js"></script>
   <!-- Vercel Web Analytics: enable it in the project's Analytics tab; harmless 404 elsewhere -->
   <script defer src="/_vercel/insights/script.js"></script>
@@ -88,6 +89,10 @@
       <div class="actions">
         <button class="pill press record primary" id="record-button" type="button" aria-pressed="false" hidden>
           <span class="rec-dot" aria-hidden="true"></span><span class="rec-label">Record</span>
+        </button>
+        <button class="pill press camera-quick" id="camera-quick" type="button" aria-pressed="false">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="11" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m13 9 5-2.8v7.6L13 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span>Use hands</span>
         </button>
         <button class="pill press" id="shuffle-button" type="button">
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="7" r="1.4" fill="currentColor"/><circle cx="13" cy="13" r="1.4" fill="currentColor"/><circle cx="10" cy="10" r="1.4" fill="currentColor"/></svg>

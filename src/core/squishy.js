@@ -1,5 +1,6 @@
 import { TAU, rnd } from './math.js';
 import { makeShape, radiusAt, SHAPE_RES } from './shape.js';
+import { Damage } from './damage.js';
 
 const SPRING_SMOOTHING = 1800; // neighbor coupling along the outline
 const DENT_FALLOFF = 0.5;      // how wide a press spreads, as a fraction of R
@@ -37,6 +38,7 @@ export class Squishy {
     this.active = null;                   // the contact doing the most work right now
     this.wear = { coat: 1, skin: 1 };     // filling coat and body surface (glaze/crust), 1 = fresh
     this.cracks = [];
+    this.damage = new Damage();           // where a crunchy surface has been crushed (realistic look)
     this.listeners = { press: [], release: [] };
     this.setType(type);
     this.setFilling(filling);
@@ -58,18 +60,21 @@ export class Squishy {
     this.extent = { x, y: y + (type.crown ?? 0) };
     this.wear.skin = 1;
     this.cracks = [];
+    this.damage.clear();
   }
 
   setFilling(filling) {
     this.filling = filling;
     this.wear.coat = 1;
     this.cracks = [];
+    this.damage.clear();
   }
 
   refreshSurface() {
     this.wear.coat = 1;
     this.wear.skin = 1;
     this.cracks = [];
+    this.damage.clear();
   }
 
   jiggle(amount) {
@@ -79,8 +84,16 @@ export class Squishy {
   /** Keeps a point inside the body so presses always land on the squishy. */
   clampToBody(x, y) {
     const len = Math.hypot(x, y);
+    // a ring has nothing in the middle: press its inner edge instead
+    const min = this.type.hole ? this.R * (this.type.hole + 0.16) : 0;
+    if (len < min) return len ? [(x * min) / len, (y * min) / len] : [0, min];
     const max = this.R * radiusAt(this.shape, Math.atan2(y, x)) * 0.88;
     return len > max ? [(x * max) / len, (y * max) / len] : [x, y];
+  }
+
+  /** True when a point is on the squishy (with a little forgiveness at the edge). */
+  hits(x, y) {
+    return Math.hypot(x, y) <= this.R * radiusAt(this.shape, Math.atan2(y, x)) * 1.08;
   }
 
   // ---- contacts ----
@@ -131,6 +144,7 @@ export class Squishy {
   /** True when nothing is moving: no contacts, and the body and outline have come to rest. */
   get settled() {
     if (this.contacts.size || Math.abs(this.squash) > 0.002 || Math.abs(this.squashVel) > 0.01) return false;
+    if (this.damage.any) return false; // still healing
     if (Math.abs(this.centerVel.x) + Math.abs(this.centerVel.y) > 0.05) return false;
     for (let i = 0; i < this.n; i++) if (Math.abs(this.offsets[i]) > 0.05 || Math.abs(this.velocity[i]) > 0.5) return false;
     return true;
@@ -158,9 +172,11 @@ export class Squishy {
     }
     this.totalDepth = total;
     this.#heal(dt);
+    if (f.crush || this.damage.any) this.#crumble(dt);
 
     const K = (f.k * t.k) / (t.size ?? 1); // small things wobble faster
-    const C = 2 * Math.sqrt(K) * Math.min(1.2, f.z * t.z);
+    // crunchy fillings crumple and stop; wet ones keep their wobble
+    const C = 2 * Math.sqrt(K) * Math.min(1.2, f.z * t.z * (f.settleDown ?? 1));
 
     // whole-body squash (this spring is what makes it bounce after release)
     const squashTarget = Math.min(1.25, total) * f.spread;
@@ -194,6 +210,18 @@ export class Squishy {
     for (let i = 0; i < this.n; i++) o[i] += v[i] * dt;
   }
 
+  /** One crunch: the body gives way with a small sudden jolt, in time with the sound. */
+  jolt(intensity) {
+    const c = this.active;
+    this.squashVel += rnd(0.2, 1) * intensity * 0.9;
+    if (!c) return;
+    const at = (Math.atan2(c.y, c.x) / TAU) * this.n;
+    for (let k = -9; k <= 9; k++) {
+      const i = (Math.round(at) + k + this.n * 2) % this.n;
+      this.velocity[i] += rnd(-1, 0.4) * intensity * this.R * 0.35 * Math.exp(-(k * k) / 30);
+    }
+  }
+
   /** Adds a small branching crack near the most active contact (wax coat). */
   addCrack() {
     const c = this.active || { x: 0, y: 0 };
@@ -225,6 +253,14 @@ export class Squishy {
     const k = 1 - Math.exp(-dt * HEAL_RATE);
     this.wear.coat += (1 - this.wear.coat) * k;
     this.wear.skin += (1 - this.wear.skin) * k;
+  }
+
+  /** The crushed patch grows under fingers and heals with the coat. Every 4th step is plenty (30 Hz). */
+  #crumble(dt) {
+    this.crumbleTime = (this.crumbleTime ?? 0) + dt;
+    if (this.crumbleTime < 1 / 32) return;
+    this.damage.step(this.contacts.values(), this.R, this.filling.crush ?? 0, this.restTime > HEAL_DELAY, this.crumbleTime);
+    this.crumbleTime = 0;
   }
 
   /** Cracks fade as the coat heals, and are dropped once invisible. */

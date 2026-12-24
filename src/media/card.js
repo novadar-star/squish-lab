@@ -43,7 +43,8 @@ export async function drawCharacterCard(character, { squishies, fillings, url, c
 
   // the character, big
   const art = document.createElement('canvas');
-  drawThumbnail(art, squishies[character.home.type], { size: 300, expr: character.idle, color });
+  drawThumbnail(art, squishies[character.home.type], { size: 640, expr: character.idle, color, filling: character.home.filling });
+  g.imageSmoothingQuality = 'high';
   g.drawImage(art, CARD_W / 2 - 290, y + 90, 580, 580);
 
   g.textAlign = 'center';
