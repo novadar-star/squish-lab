@@ -34,7 +34,8 @@ export class Renderer {
     this.sharp = 0;          // lowest pixel density allowed (raised while recording)
     this.quality = 1;
     this.pace = { time: 0, frames: 0 };
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    // resizing wipes the canvas, so wait for the next frame, which redraws it right away (no blank flash)
+    new ResizeObserver(() => { this.stale = true; }).observe(canvas);
     window.addEventListener('scroll', () => this.#measure(), { passive: true });
     this.resize();
   }
@@ -57,6 +58,7 @@ export class Renderer {
   }
 
   resize() {
+    this.stale = false;
     const box = this.#measure();
     this.dpr = Math.max(this.sharp, Math.min(2, window.devicePixelRatio || 1));
     this.width = box.width;
@@ -88,7 +90,7 @@ export class Renderer {
   setInsets(top, bottom) {
     if (Math.abs(top - this.insets.top) < 1 && Math.abs(bottom - this.insets.bottom) < 1) return;
     this.insets = { top, bottom };
-    this.resize();
+    this.stale = true;
   }
 
   /** True while still gliding toward a new layout (and right after a resize clears the canvas). */
@@ -100,6 +102,7 @@ export class Renderer {
 
   /** Eases size and position toward the latest layout, so a resize glides instead of jumping. */
   tick(dt) {
+    if (this.stale) this.resize();
     if (!this.target) return;
     const k = 1 - Math.exp(-dt * 9);
     this.radius += (this.target.radius - this.radius) * k;
@@ -193,7 +196,7 @@ export class Renderer {
     const image = this.studio.render({
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
-      half, size: 2 * box * this.dpr * (this.sharp ? 1 : this.quality), ...this.view,
+      half, size: 2 * box * Math.max(1.5, this.dpr) * (this.sharp ? 1 : this.quality), ...this.view,
     });
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, cx - box, cy - box, box * 2, box * 2);
