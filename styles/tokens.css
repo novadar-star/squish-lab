@@ -71,3 +71,11 @@
   --chip-on: #e6eeea; --chip-on-ink: #15201d; --focus: #f2c94c;
   color-scheme: dark;
 }
+
+/* the lab bench is a daylight scene in both themes, so what sits on it keeps the light colors */
+:root:root .stage[data-place="bench"] {
+  --panel: var(--label); --ink: var(--pine); --muted: #4d5c56; --line: #e3d3d4; --chip: #edf2ef; --chip-hover: #e2e9e5;
+  --chip-on: var(--pine); --chip-on-ink: var(--label); --focus: var(--pine);
+  color: var(--ink);
+  color-scheme: light;
+}

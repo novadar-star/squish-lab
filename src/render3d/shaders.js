@@ -20,20 +20,29 @@ float ridge(vec3 p) { return abs(2. * noise3(p) - 1.) * .65 + abs(2. * noise3(p 
 `;
 
 const SHARED = /* glsl */`
-uniform sampler2D uDamage;
-uniform vec4 uContact[${MAX_CONTACTS}];   // x, y (up), depth, seed
+uniform highp sampler3D uDamage;
+uniform vec4 uContact[${MAX_CONTACTS}];   // where on the resting body (y up), and how deep
+uniform vec3 uInward[${MAX_CONTACTS}];    // the way it pushes
 uniform int uCount;
 uniform float uSoft, uCrush;
-float damageAt(vec2 p) { return texture2D(uDamage, p * .25 + .5).r; }
+uniform float uHole;
+float damageAt(vec3 p) { return texture(uDamage, p / 3. + .5).r; }
+/* how hard each point is pressed, 0 far from any finger */
+float pressAt(vec3 p) {
+  float sum = 0.;
+  for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec3 d = p - uContact[i].xyz; sum += uContact[i].w * exp(-dot(d, d) / .085); }
+  return sum;
+}
 `;
 
 export const VERTEX_PARS = /* glsl */`
 uniform sampler2D uOutline;                 // r: rest radius, g: springy offset, per angle
 uniform vec3 uScale;
-uniform float uFloor, uDepth, uHole;
+uniform vec4 uGround;                       // the tray, seen from the body: its up direction, and how far below the center
+uniform vec2 uSettle;                       // how much the base flattens on it, on/off
 varying vec3 vRest;
 varying vec3 vRestN;
-varying float vPress;
+varying float vPress, vHigh;
 ${NOISE}${SHARED}
 vec2 outlineAt(vec2 p) {
   if (abs(p.y) < 1e-5) p.y = 1e-5;   // some drivers send atan(-0, x) the wrong way round
@@ -42,31 +51,41 @@ vec2 outlineAt(vec2 p) {
 }
 vec3 deform(vec3 p, vec3 n) {
   vec2 o = outlineAt(p.xy);
+  // the edge gives only a touch near a finger; the dent itself does the rest
+  o.g = max(o.g, o.g * .12);
   float rr = length(p.xy) / o.r;
   vec3 q = p;
   q.xy *= 1. + (o.g / o.r) * smoothstep(0., .75, rr);
-  float front = smoothstep(-.35, .35, p.z / uDepth);
   float press = 0.;
   for (int i = 0; i < ${MAX_CONTACTS}; i++) {
     if (i >= uCount) break;
     vec4 c = uContact[i];
-    vec2 d = p.xy - c.xy;
-    float s = .2 + .07 * c.z, r2 = dot(d, d), w = exp(-r2 / (2. * s * s)), l = sqrt(r2);
+    vec3 to = uInward[i], d = p - c.xyz;
+    // only the side that faces the finger gives way
+    float side = smoothstep(-.55, .15, -dot(n, to));
+    float s = .2 + .07 * c.w, r2 = dot(d, d), w = exp(-r2 / (2. * s * s)), l = sqrt(r2);
     float e = (l - s * 2.05) / (s * .6), rim = exp(-e * e);
-    q.z += (rim * .10 - w * .78) * c.z * uSoft * uDepth * front;
-    q.xy -= d * w * .30 * c.z * uSoft * front;
-    press += w * c.z;
+    q += to * (w * .44 - rim * .065) * c.w * uSoft * side;
+    q -= (d - to * dot(d, to)) * w * .30 * c.w * uSoft * side;
+    press += w * c.w;
   }
   // brittle fillings crumple: hard folds that cut across the body and roughen its edge
-  float broken = max(damageAt(p.xy), min(1., press) * uCrush * .8);
+  float broken = max(damageAt(p), min(1., press) * uCrush * .8);
   if (uCrush > 0. && broken > .01) {
     float fold = ridge(p * 3.1 + 3.) - .42;
     float fine = ridge(p * 7.3 + 11.) - .42;
     // the thin inside wall of a ring creases less, or it would poke into the hole
     q += n * uCrush * broken * mix(1., smoothstep(uHole, uHole + .28, rr), step(.01, uHole)) * (fold * .34 + fine * .11);
   }
-  q *= uScale;
-  q.y -= uFloor;
+  // it widens as it flattens, standing on the tray
+  float up = dot(q, uGround.xyz);
+  vec3 flat3 = q - uGround.xyz * up;
+  float high = (up + uGround.w) * uScale.y;
+  // the base spreads a little where it rests, and never goes through the tray
+  float lift = high - uSettle.x, k = .035 + uSettle.x * .5;
+  high = mix(high, .5 * (lift + sqrt(lift * lift + k * k)), uSettle.y);
+  flat3 *= uScale.x * (1. + uSettle.y * uSettle.x * .9 * exp(-high * 5.));
+  q = flat3 + uGround.xyz * (high - uGround.w);
   return q;
 }
 /* deformed point and its true normal, from two tiny steps along the resting surface */
@@ -84,9 +103,8 @@ export const SKIN_NORMAL = /* glsl */`
 vec3 dPos, objectNormal;
 surfaceAt(position, normal, dPos, objectNormal);
 vRest = position; vRestN = normal;
-vPress = 0.;
-for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec4 c = uContact[i]; vec2 d = position.xy - c.xy; vPress += c.z * exp(-dot(d, d) / .085); }
-vPress *= smoothstep(-.2, .3, position.z);
+vPress = pressAt(position);
+vHigh = dot(dPos, uGround.xyz) + uGround.w;
 `;
 export const SKIN_POSITION = 'vec3 transformed = dPos;';
 
@@ -103,16 +121,14 @@ vec3 tx = normalize(abs(up.y) < .95 ? cross(vec3(0., 1., 0.), up) : cross(vec3(1
 float ct = cos(aTurn), st = sin(aTurn);
 mat3 basis = mat3(tx * ct + ty * st, ty * ct - tx * st, up);
 vec3 objectNormal = basis * (normal / aSize);
-vTint = aTint; vRest = aAt; vRestN = aUp; vPress = 0.;
-for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec4 c = uContact[i]; vec2 d = aAt.xy - c.xy; vPress += c.z * exp(-dot(d, d) / .085); }
-vPress *= smoothstep(-.2, .3, aAt.z);
+vTint = aTint; vRest = aAt; vRestN = aUp; vPress = pressAt(aAt); vHigh = dot(anchor, uGround.xyz) + uGround.w;
 `;
 export const PIECE_POSITION = 'vec3 transformed = anchor + basis * (position * aSize);';
 
 export const FRAGMENT_PARS = /* glsl */`
 varying vec3 vRest;
 varying vec3 vRestN;
-varying float vPress;
+varying float vPress, vHigh;
 uniform sampler2D uDecal, uFace;
 uniform vec4 uFaceBox;       // center x, y, half size, on/off
 uniform vec4 uLook;          // sheen, grain, pore size, glow
@@ -121,6 +137,16 @@ uniform float uTime, uDecalRough;
 ${NOISE}${SHARED}
 float gHeight, gOcc, gCrack, gFace;
 vec2 gLean;
+uniform vec2 uSettle;
+uniform vec3 uBounce;        // light coming back up off the tray
+/* unrolls the body from its front and top, so cracks keep their size wherever you press */
+vec2 unroll(vec3 p) {
+  if (uHole > 0.) return p.xy;
+  vec3 d = normalize(p);
+  const vec3 A = vec3(0., .5, .866), Y = vec3(0., .866, -.5);
+  vec2 t = vec2(d.x, dot(d, Y));
+  return t / max(length(t), 1e-4) * acos(clamp(dot(d, A), -1., 1.)) * mix(1., length(p), .6);
+}
 /* canvas textures arrive premultiplied and in sRGB, so edges filter cleanly */
 vec3 painted(vec4 c) { return pow(c.rgb / max(c.a, .004), vec3(2.2)); }
 /* Voronoi: x = distance to the nearest edge, yz = the cell's own random pair, w = that edge's */
@@ -148,7 +174,7 @@ vec3 bump(vec3 n, float h) {
 /** Color, relief and cracks of the skin; runs right after the base color is known. */
 export const SKIN_COLOR = /* glsl */`
 vec3 body = diffuseColor.rgb;
-float broken = damageAt(vRest.xy), nvw = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), press = clamp(vPress, 0., 1.2);
+float broken = damageAt(vRest), nvw = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), press = clamp(vPress, 0., 1.2);
 gHeight = 0.; gCrack = 0.; gFace = 0.; gLean = vec2(0.);
 gOcc = 1. - .42 * smoothstep(.1, 1.1, press);
 vec2 uv = vRest.xy * .25 + .5;
@@ -180,7 +206,7 @@ body *= 1. - pore * .10 * uLook.y * dry * (.4 + press);
 body = mix(body, decal.rgb, decal.a);
 if (uFill.x > .5) {
   // wax: a thin pale shell that snaps into plates. Few big plates first, then smaller ones.
-  vec2 w = vRest.xy * (1. + .35 * dot(vRest.xy, vRest.xy)) + .05 * vec2(noise3(vRest * 6.), noise3(vRest * 6. + 20.));
+  vec2 w = unroll(vRest) + .05 * vec2(noise3(vRest * 6.), noise3(vRest * 6. + 20.));
   float px = length(fwidth(w));
   body = mix(body, vec3(1.), .10);
   if (broken > .015) {   // whole wax skips all of this
@@ -251,6 +277,9 @@ export const SKIN_GLOW = /* glsl */`
   float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
   float glow = uLook.w * (1. + 1.1 * uFill.z);
   vec3 through = pow(diffuseColor.rgb, vec3(1.25));
+  // near the tray the light comes back up from it
+  float upward = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+  totalEmissiveRadiance += diffuseColor.rgb * uBounce * uSettle.y * exp(-vHigh * 1.8) * smoothstep(.35, -.9, upward);
   totalEmissiveRadiance += through * glow * (.24 + .55 * pow(1. - nv, 2.) + uFill.z * 1.1 * smoothstep(.55, -.75, vRest.y)) * gOcc * (1. - decal.a * .5);
 }
 `;
@@ -262,6 +291,143 @@ const vec3 LUM = vec3(.3, .59, .11);
 float own = dot(diffuseColor.rgb, LUM) + .001, lit = clamp(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, LUM) / own, 0., 1.);
 vec3 rich = pow(max(diffuseColor.rgb, .002), vec3(1. + 1.5 * (1. - lit)));
 occ *= mix(vec3(1.), rich * (own / (dot(rich, LUM) + .001)) / max(diffuseColor.rgb, .02), .8);
+{
+  // the tray hides the light from below, most of all right where the body touches it
+  float upward = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+  float hid = uSettle.y * exp(-vHigh * 4.5) * smoothstep(.75, -.6, upward);
+  occ *= mix(vec3(1.), pow(max(diffuseColor.rgb, .02), vec3(.9)) * .55, hid);
+}
 reflectedLight.indirectDiffuse *= occ; reflectedLight.directDiffuse *= occ;
 reflectedLight.indirectSpecular *= gOcc * (1. - gCrack * .8);
 `;
+
+/* ---------- the bench ---------- */
+
+/** Flattens the body onto the tray along the window light (or straight down), keeping how high it was. */
+export const CAST_PARS = /* glsl */`
+uniform vec2 uSlant;      // how far a shadow travels sideways per unit of height
+uniform vec4 uMap;        // center x, z, half size, tallest height kept
+varying float vCast;
+vec4 flatten(vec3 world) {
+  float h = max(world.y, 0.);
+  vCast = h / uMap.w;
+  return vec4((world.xz + uSlant * h - uMap.xy) / uMap.z, vCast * 2. - 1., 1.); // the lowest part wins
+}
+`;
+export const CAST_SKIN = `${VERTEX_PARS}${CAST_PARS}void main() { vRest = position; vRestN = normal; vPress = 0.; vHigh = 0.; gl_Position = flatten((modelMatrix * vec4(deform(position, normal), 1.)).xyz); }`;
+export const CAST_PLAIN = `${CAST_PARS}void main() { gl_Position = flatten((modelMatrix * vec4(position, 1.)).xyz); }`;
+export const CAST_FRAGMENT = 'varying float vCast; void main() { gl_FragColor = vec4(vCast, 1., 0., 1.); }';
+
+export const SCREEN = 'varying vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
+
+/**
+ * Turns the two flattened pictures into light on the tray: r = window light getting through (soft far
+ * from the body, crisp at the contact), g = how open the spot is to the room, b = color bouncing off the body.
+ */
+export const SOFTEN = /* glsl */`
+varying vec2 vUv;
+uniform sampler2D uAlong, uDown;
+uniform vec4 uMap;
+uniform int uTaps;
+void main() {
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853, unit = .5 / uMap.z;
+  float near = 0., found = 0., open = 0., wide = 0., all = 0., allWide = 0.;
+  for (int i = 0; i < 40; i++) {
+    if (i >= uTaps) break;
+    float f = (float(i) + .5) / float(uTaps), r = sqrt(f), a = float(i) * 2.399963 + turn;
+    vec2 o = vec2(cos(a), sin(a)) * r;
+    vec2 k = texture2D(uAlong, vUv + o * .34 * unit).rg;
+    near += k.r * k.g; found += k.g;
+    vec2 d = texture2D(uDown, vUv + o * .85 * unit).rg;
+    float h = d.r * uMap.w, tight = exp(-r * r * 11.), loose = exp(-r * r * 2.2);
+    open += d.g * tight * exp(-h * 3.); all += tight;
+    wide += d.g * loose * exp(-h * 1.5); allWide += loose;
+  }
+  float key = 0.;
+  if (found > 0.) {
+    float soft = clamp(.022 + .40 * near / found * uMap.w, .022, .42);
+    for (int i = 0; i < 40; i++) {
+      if (i >= uTaps) break;
+      float r = sqrt((float(i) + .5) / float(uTaps)), a = float(i) * 2.399963 + turn;
+      key += texture2D(uAlong, vUv + vec2(cos(a), sin(a)) * r * soft * unit).g;
+    }
+    key /= float(uTaps);
+  }
+  gl_FragColor = vec4(1. - key, 1. - open / all, wide / allWide, 1.);
+}
+`;
+export const SMOOTH = /* glsl */`
+varying vec2 vUv;
+uniform sampler2D uFrom;
+uniform vec2 uStep;
+void main() {
+  vec4 c = vec4(0.);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(uFrom, vUv + vec2(x, y) * uStep) * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.);
+  gl_FragColor = c / 16.;
+}
+`;
+
+/** How the bench, the tray and the props take the light. */
+const LIT = /* glsl */`
+uniform sampler2D uLight;
+uniform vec4 uMap;
+uniform vec3 uWindow, uBody, uShade, uEye;
+/* a rounded rectangle: below 0 inside */
+float rect(vec2 p, vec2 half2, float r) { vec2 q = abs(p) - half2 + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine) {
+  vec2 uv = (at.xz + (at.y > .02 ? uWindow.xz / uWindow.y * -at.y : vec2(0.)) - uMap.xy) / uMap.z * .5 + .5;
+  vec3 k = all(greaterThan(uv, vec2(.004))) && all(lessThan(uv, vec2(.996))) ? texture2D(uLight, uv).rgb : vec3(1., 1., 0.);
+  // things standing up are above the shadow lying under them
+  k = mix(k, vec3(1., 1., k.b * .5), smoothstep(.03, .3, at.y) * .8);
+  float key = max(dot(n, uWindow), 0.) * k.r, sky = .5 + .5 * n.y;
+  vec3 room = mix(vec3(.54, .47, .48), vec3(.62, .60, .61), sky) * open;
+  // shade takes the color of the bench and of whatever is standing there, never grey
+  vec3 tone = mix(uShade, uBody, .45);
+  room *= mix(tone * .40, vec3(1.), k.g);
+  vec3 c = base * (room + vec3(.50, .475, .44) * key) + base * uBody * k.b * .20 * k.g;
+  c = mix(c * mix(vec3(1.), tone + .30, .55), c, k.r);
+  vec3 h = normalize(uWindow + normalize(uEye - at));
+  return c + shine * pow(max(dot(n, h), 0.), 60.) * k.r;
+}
+`;
+
+export const BENCH_VERTEX = 'varying vec3 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+export const BENCH = /* glsl */`
+varying vec3 vAt;
+uniform vec3 uTile, uTile2, uGrout, uWall;
+uniform vec4 uTray;        // half x, half z, corner, thickness
+uniform float uBack;
+${NOISE}${LIT}
+void main() {
+  vec2 p = (vAt.xz + vec2(.52, .30)) / 1.04, cell = floor(p), f = abs(fract(p) - .5);
+  float away = length(vAt.xz - vec2(0., .2)), blur = .010 + .020 * smoothstep(1.2, 4.5, away);
+  vec2 px = fwidth(p) * .9 + blur;
+  // thin grout, a soft rounded edge on every tile, and lines that go out of focus further away
+  vec2 line = smoothstep(vec2(.5 - .013) - px, vec2(.5 - .013) + px, f) * min(vec2(1.), .032 / (px + .016));
+  float grout = max(line.x, line.y);
+  vec3 base = mix(uTile, uTile2, h22(cell + 9.).x);
+  base *= .985 + .03 * noise3(vec3(vAt.xz * 26., 1.)) * smoothstep(4., 1., away);
+  base = mix(base, uGrout, grout * .85);
+  float d = rect(vAt.xz, uTray.xy, uTray.z), cast2 = rect(vAt.xz - vec2(.05, .02), uTray.xy, uTray.z);
+  float open = 1. - .34 * exp(-max(d, 0.) * 11.) - .16 * exp(-max(d, 0.) * 2.6);
+  vec3 c = lit(base, vec3(0., 1., 0.), vAt, open, 0.);
+  c *= mix(vec3(.88, .80, .82), vec3(1.), smoothstep(-.02, .075, cast2));
+  // light pools near the window side and falls away, and the far edge melts into the wall
+  c *= mix(vec3(.93, .895, .90), vec3(1.035), smoothstep(4.2, .4, length((vAt.xz - vec2(-.7, -.3)) * vec2(.9, 1.))));
+  c = mix(c, uWall * vec3(.92, .84, .845), smoothstep(2.1, .3, vAt.z - uBack));
+  gl_FragColor = vec4(c, smoothstep(0., 1.0, vAt.z - uBack)); // no hard line where the bench meets the wall
+  #include <colorspace_fragment>
+}
+`;
+export const PROP_VERTEX = 'attribute vec3 aColor; attribute float aShine; varying vec3 vAt, vN, vColor; varying float vShine; void main() { vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vColor = aColor; vShine = aShine; gl_Position = projectionMatrix * viewMatrix * w; }';
+export const PROP = /* glsl */`
+varying vec3 vAt, vN, vColor;
+varying float vShine;
+${LIT}
+void main() {
+  gl_FragColor = vec4(lit(vColor, normalize(vN), vAt, 1., vShine), 1.);
+  #include <colorspace_fragment>
+}
+`;
+export const BACKDROP = 'varying vec2 vUv; uniform sampler2D uPicture; void main() { gl_FragColor = vec4(texture2D(uPicture, vUv).rgb, 1.); }';
+export const BACKDROP_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';

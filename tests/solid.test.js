@@ -88,3 +88,27 @@ test('a press on empty background misses, and a press in the donut hole lands on
   assert.ok(Math.hypot(...ring.clampToBody(2, 1)) > 40);
   assert.ok(Math.hypot(...ring.clampToBody(0, 0)) > 40);
 });
+
+test('a finger finds the surface it points at: front, top, and nothing beside the body', () => {
+  const solid = solidFor('butter', SQUISHIES.butter), down = [0, -0.53, -0.85];
+  const from = (x, y, z) => [x - down[0] * 6, y - down[1] * 6, z - down[2] * 6];
+  const front = solid.trace(from(0, 0, 0.62), down), top = solid.trace(from(0.3, 0.68, -0.1), down);
+  assert.ok(front.n[2] > 0.9 && Math.abs(front.at[2] - solid.height(front.at[0], front.at[1])) < 0.01);
+  assert.ok(top.n[1] > 0.9 && Math.abs(top.at[0] - 0.3) < 0.02 && top.at[2] < 0.1, JSON.stringify(top));
+  assert.equal(solid.trace(from(0, 2, 0), down), null);
+});
+
+test('a crack on the top stays on the top', () => {
+  const s = make('butter', 'wax');
+  s.press('a', 0, -60, 1, 0, { at: [0, 0.68, -0.2], n: [0, 1, 0] });
+  run(s, 1);
+  assert.ok(s.damage.at(0, 0.66, -0.2) > 0.6);
+  assert.ok(s.damage.at(0, -0.1, 0.6) < 0.05, 'the front stays whole');
+});
+
+test('beads and crystals cover the top as well as the front', () => {
+  for (const key of ['mochi', 'butter']) for (const filling of ['floam', 'sugar']) {
+    const [{ list }] = fillingPieces(solidFor(key, SQUISHIES[key]), SQUISHIES[key], FILLING3D[filling]);
+    assert.ok(list.filter((p) => p.up[1] > 0.8).length > 60, `${key} ${filling}`);
+  }
+});

@@ -61,3 +61,12 @@ test('sound strip keeps the loudest moment per slice and fills left to right', (
   assert.equal(strip.push(9.9, 1), 9);
   assert.equal(strip.push(30, 1), 9); // past the end stays on the last bar
 });
+
+test('on the bench, a clip is a tall piece of the stage that stays inside it', async () => {
+  const { sceneRect } = await import('../src/media/clip.js');
+  for (const [w, h, center, radius, dpr] of [[780, 1424, [195, 290], 120, 2], [908, 800, [454, 380], 245, 1], [600, 300, [300, 150], 70, 1]]) {
+    const r = sceneRect(center, radius, dpr, w, h);
+    assert.ok(Math.abs(r.sw / r.sh - 9 / 16) < 1e-9);
+    assert.ok(r.sx >= 0 && r.sy >= 0 && r.sx + r.sw <= w + 1e-6 && r.sy + r.sh <= h + 1e-6);
+  }
+});

@@ -1,10 +1,8 @@
 import { createFrame } from './frame.js';
 import { drawSurface, drawOverlay } from './decorations.js';
 import * as fx from './effects.js';
-import { TAU } from '../core/math.js';
+import { CAMERA, CLIP_REACH } from '../config/stage3d.js';
 
-const VIEW = 1.42;            // half the 3D view, relative to the body's reach: room for bulges, leaves and beads
-const SWAY = 0.13;            // how far the 3D body turns toward the pointer (radians)
 const SLOW_FRAME = 1 / 40;    // a steady average worse than this lowers the 3D resolution one step
 const HOPELESS_FRAME = 1 / 12; // still worse than this at the lowest resolution: use the 2D drawing
 
@@ -30,7 +28,7 @@ export class Renderer {
     this.box = { left: 0, top: 0 };
     this.studio = null;      // set by useStudio once the 3D renderer is ready
     this.real = false;       // the last frame was 3D
-    this.view = { tilt: 0.2, turn: 0 };
+    this.orbit = [0, 0];     // the camera drifts a little with the mouse, so you can see it's all solid
     this.sharp = 0;          // lowest pixel density allowed (raised while recording)
     this.quality = 1;
     this.pace = { time: 0, frames: 0 };
@@ -45,7 +43,7 @@ export class Renderer {
 
   /** Raises the pixel density so a recorded clip is drawn at full HD even on a standard screen. */
   setSharp(on, radius = this.radius) {
-    const next = on ? Math.min(3, 345 / Math.max(60, radius)) : 0;
+    const next = on ? Math.min(this.real && this.width > this.height ? 2.4 : 3, 345 / Math.max(60, radius)) : 0;
     if (next === this.sharp) return;
     this.sharp = next;
     this.resize();
@@ -70,7 +68,9 @@ export class Renderer {
     const widthShare = box.width < 600 ? 0.34 : 0.27;
     // fit between the title/meters at the top and the buttons/hint at the bottom
     const { top, bottom } = this.insets, room = Math.max(120, box.height - top - bottom);
-    const radius = Math.min(box.width * widthShare, (room / 2) * 0.95, 320);
+    let radius = Math.min(box.width * widthShare, (room / 2) * 0.95, 320);
+    // on a wide screen, step back while recording so the tall clip fits the widest squishy
+    if (this.sharp && this.real) radius = Math.min(radius, (box.height * 9) / 16 / CLIP_REACH);
     const center = [box.width / 2, top + room / 2];
     const space = [box.width / 2 - 16, room / 2];       // half-width and half-height a squishy may fill
     const first = !this.target;
@@ -104,20 +104,23 @@ export class Renderer {
   tick(dt) {
     if (this.stale) this.resize();
     if (!this.target) return;
+    if (this.real && this.shown?.anyHeld) return; // the bench must not slide under a finger
     const k = 1 - Math.exp(-dt * 9);
     this.radius += (this.target.radius - this.radius) * k;
     this.center = this.center.map((v, i) => v + (this.target.center[i] - v) * k);
     this.space = this.space.map((v, i) => v + (this.target.space[i] - v) * k);
   }
 
-  /** Canvas-relative point from a pointer event, in squishy space (origin at center). No layout reads here. */
+  /**
+   * Canvas-relative point from a pointer event, in squishy space (origin at center): [x, y, spot].
+   * `spot` is the exact place on the 3D body, null when it missed, undefined in the 2D look. No layout reads here.
+   */
   toLocal(clientX, clientY) {
-    const x = clientX - this.box.left - this.center[0], y = clientY - this.box.top - this.center[1];
+    const px = clientX - this.box.left, py = clientY - this.box.top, x = px - this.center[0], y = py - this.center[1];
     if (!this.real || !this.shown) return [x, y];
-    // in 3D, find the spot on the surface under the finger
-    const { type, R } = this.shown;
-    const [u, v] = this.studio.pick(type.key, type, x / R, -y / R, this.view.tilt, this.view.turn);
-    return [u * R, -v * R];
+    // in 3D, follow the line from the eye through the finger to the surface
+    const spot = this.studio.pick(px, py), { R } = this.shown;
+    return spot ? [spot.at[0] * R, -spot.at[1] * R, spot] : [x, y, spot];
   }
 
   /**
@@ -158,18 +161,15 @@ export class Renderer {
   }
 
   /**
-   * Turns the 3D body a little toward the pointer, so you can see it's solid. It holds still while
-   * pressed, or the surface would slide under the finger.
+   * Moves the camera a little around the bench with the mouse, so you can see everything is solid.
+   * It holds still while pressed, or the surface would slide under the finger.
    */
   sway(hover, dt, still) {
-    if (!this.real) return;
-    const held = this.shown?.anyHeld, reach = Math.max(1, this.width / 2);
-    if (held) return;
-    const tx = hover && !still ? Math.max(-1, Math.min(1, hover[0] / reach)) : 0, ty = hover && !still ? Math.max(-1, Math.min(1, hover[1] / reach)) : 0;
-    const k = still ? 1 : 1 - Math.exp(-dt * 4), turn = tx * SWAY * 1.6, tilt = 0.2 + ty * SWAY;
-    this.swaying = Math.abs(turn - this.view.turn) + Math.abs(tilt - this.view.tilt) > 0.002;
-    this.view.turn += (turn - this.view.turn) * k;
-    this.view.tilt += (tilt - this.view.tilt) * k;
+    if (!this.real || this.shown?.anyHeld) return;
+    const at = (v, reach) => (hover && !still ? Math.max(-1, Math.min(1, v / Math.max(1, reach))) : 0), k = still ? 1 : 1 - Math.exp(-dt * 4);
+    const goal = [at(hover?.[0], this.width / 2) * CAMERA.orbit[0], -at(hover?.[1], this.height / 2) * CAMERA.orbit[1]];
+    this.swaying = Math.abs(goal[0] - this.orbit[0]) + Math.abs(goal[1] - this.orbit[1]) > 0.002;
+    this.orbit = this.orbit.map((v, i) => v + (goal[i] - v) * k);
   }
 
   /**
@@ -189,35 +189,19 @@ export class Renderer {
   }
 
   #drawReal(squishy, look, time, hands, accent) {
-    const { ctx } = this, [cx, cy] = this.center, { type, filling, R, extent } = squishy;
-    const half = Math.max(extent.x, extent.y) * VIEW, box = half * R;
-    this.#floorShadow(squishy, look);
+    const { ctx, width, height } = this, { type, filling, R } = squishy;
     squishy.still = look.still;
-    const image = this.studio.render({
+    const image = this.studio.stage({
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
-      half, size: 2 * box * Math.max(1.5, this.dpr) * (this.sharp ? 1 : this.quality), ...this.view,
+      view: { width, height, center: this.center, unit: this.radius }, orbit: this.orbit,
+      density: this.dpr * (this.sharp ? 1 : this.quality),
     });
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image, cx - box, cy - box, box * 2, box * 2);
+    ctx.drawImage(image, 0, 0, width, height);
     if (hands.length) {
-      const toCanvas = (x, y) => { const [u, v] = this.studio.place(type.key, type, x / R, -y / R, this.view.tilt, this.view.turn); return [cx + u * R, cy - v * R]; };
+      const toCanvas = (x, y) => this.studio.place(this.studio.front(type.key, type, x / R, -y / R).at);
       fx.drawHandCursors({ ctx, Rs: R, toCanvas }, hands, accent);
     }
-  }
-
-  /** A tight dark contact under the body and a wide soft pool around it, tinted by its color. */
-  #floorShadow({ R, extent, type, squash, center }, look) {
-    const { ctx } = this, bottom = extent.y * R;
-    const x = this.center[0] + center.x, y = this.center[1] + center.y + Math.min(bottom, this.studio.solid(type.key, type).extent.y * R) * 0.96;
-    const narrow = type.shape.kind === 'heart' || type.shape.kind === 'berry' ? 0.55 : 1, wide = extent.x * R * (1 + 0.14 * squash) * narrow;
-    const pool = (rx, ry, alpha) => {
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-      g.addColorStop(0, `rgba(38,26,30,${alpha})`); g.addColorStop(0.45, `rgba(38,26,30,${alpha * 0.55})`); g.addColorStop(1, 'rgba(38,26,30,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill(); ctx.restore();
-    };
-    pool(wide * 1.25, R * 0.24, 0.26);
-    pool(wide * 0.86, R * 0.10, 0.34);
   }
 }

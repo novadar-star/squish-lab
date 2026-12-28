@@ -39,6 +39,7 @@ export class Squishy {
     this.wear = { coat: 1, skin: 1 };     // filling coat and body surface (glaze/crust), 1 = fresh
     this.cracks = [];
     this.damage = new Damage();           // where a crunchy surface has been crushed (realistic look)
+    this.surface = null;                  // (x, y) → 3D spot, set once the 3D look has loaded
     this.listeners = { press: [], release: [] };
     this.setType(type);
     this.setFilling(filling);
@@ -92,22 +93,28 @@ export class Squishy {
   }
 
   /** True when a point is on the squishy (with a little forgiveness at the edge). */
-  hits(x, y) {
+  hits(x, y, spot) {
+    if (spot !== undefined) return !!spot; // the 3D look has already looked for the surface under the finger
     return Math.hypot(x, y) <= this.R * radiusAt(this.shape, Math.atan2(y, x)) * 1.08;
   }
 
   // ---- contacts ----
 
-  press(id, x, y, pressure = 1, now = performance.now()) {
+  /**
+   * @param spot  where it lands on the 3D body: { at: [x, y, z], n: [x, y, z] } in units of R, y up.
+   *              Left out (hands, keyboard, previews), it's found on the front of the body.
+   */
+  press(id, x, y, pressure = 1, now = performance.now(), spot = null) {
     [x, y] = this.clampToBody(x, y);
     const c = this.contacts.get(id) || { id, depth: 0, prev: 0, speed: 0, work: 0, seed: Math.random() };
-    Object.assign(c, { x, y, pressure, held: true, last: { x, y, t: now }, trailFrom: { x, y } });
+    spot ??= this.surface?.(x, y) ?? null;
+    Object.assign(c, { x, y, spot, pressure, held: true, last: { x, y, t: now }, trailFrom: { x, y, spot } });
     this.contacts.set(id, c);
     this.active = c;
     this.emit('press', c);
   }
 
-  move(id, x, y, pressure = null, now = performance.now()) {
+  move(id, x, y, pressure = null, now = performance.now(), spot = null) {
     const c = this.contacts.get(id);
     if (!c || !c.held) return;
     [x, y] = this.clampToBody(x, y);
@@ -116,18 +123,19 @@ export class Squishy {
     c.last = { x, y, t: now };
     c.x = x;
     c.y = y;
+    c.spot = spot ?? this.surface?.(x, y) ?? null;
     if (pressure != null) c.pressure = pressure;
     // kneading leaves dents behind that rise on their own
     if (c.depth > 0.25 && Math.hypot(x - c.trailFrom.x, y - c.trailFrom.y) > this.R * TRAIL_SPACING) {
-      this.#leaveImprint(c.trailFrom.x, c.trailFrom.y, c.depth * 0.8);
-      c.trailFrom = { x, y };
+      this.#leaveImprint(c.trailFrom, c.depth * 0.8);
+      c.trailFrom = { x, y, spot: c.spot };
     }
   }
 
   /** A released dent with no finger in it: it only rises. Oldest ones are dropped past the cap. */
-  #leaveImprint(x, y, depth) {
+  #leaveImprint({ x, y, spot }, depth) {
     const id = `imprint${++this.imprintCount}`;
-    this.contacts.set(id, { id, x, y, depth, prev: depth, speed: 0, work: 0, pressure: 0, held: false, imprint: true, seed: Math.random() });
+    this.contacts.set(id, { id, x, y, spot, depth, prev: depth, speed: 0, work: 0, pressure: 0, held: false, imprint: true, seed: Math.random() });
     const imprints = [...this.contacts.values()].filter((c) => c.imprint);
     for (const old of imprints.slice(0, Math.max(0, imprints.length - MAX_IMPRINTS))) this.contacts.delete(old.id);
   }

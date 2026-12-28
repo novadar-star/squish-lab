@@ -9,34 +9,21 @@ import { solidFor } from './solid.js';
 import { bodyPieces, fillingPieces } from './pieces.js';
 import { paintDecal } from './decals.js';
 import * as glsl from './shaders.js';
+import { Bench } from './bench.js';
+import { CAMERA } from '../config/stage3d.js';
 
 /**
- * The realistic squishy: a real 3D solid under soft studio light, rendered to an offscreen WebGL
- * canvas that the stage, the picker thumbnails and the character cards all copy from.
+ * The realistic squishy: a real 3D solid, rendered to an offscreen WebGL canvas that is then copied.
+ * `stage()` draws it on the lab bench (render3d/bench.js) for the main view and recorded clips.
+ * `render()` draws it alone on nothing, for picker thumbnails and character cards.
  */
-export const REST_TILT = 0.2;      // seen slightly from above
+const PORTRAIT_TILT = 0.2;         // portraits are seen slightly from above
 const DISTANCE = 9;                // camera distance in R; far enough to keep shapes honest
+const DENT = 0.5;                  // how far a full press goes in, in R (see `deform` in shaders.js)
+const WIDEN = 0.12, FLATTEN = 0.07; // how much the whole body spreads and sinks when squashed
 const FACE_HALF = 0.62;            // half of the face texture's reach, times the face size
 const OUTLINE_RES = 256;
 const DECAL_RES = 2048, FACE_RES = 640;
-
-/** Screen point (units of R from the body's center, y up) of a resting surface point. */
-export function project([x, y, z], tilt, turn, distance = DISTANCE) {
-  const cy = Math.cos(turn), sy = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt);
-  const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
-  const y1 = y * cx - z1 * sx, z2 = y * sx + z1 * cx, k = distance / (distance - z2);
-  return [x1 * k, y1 * k];
-}
-
-/** The inverse, for fingers: which resting (x, y) is under a screen point. */
-export function unproject(solid, sx, sy, tilt, turn) {
-  let x = sx, y = sy;
-  for (let i = 0; i < 12; i++) {
-    const [px, py] = project([x, y, solid.height(x, y)], tilt, turn);
-    x += (sx - px) * 0.8; y += (sy - py) * 0.8;
-  }
-  return [x, y];
-}
 
 export class Studio {
   constructor() {
@@ -53,8 +40,8 @@ export class Studio {
 
     this.scene = new T.Scene();
     this.scene.environment = this.#light();
-    const key = new T.DirectionalLight(0xfff6ea, 1.7);
-    key.position.set(-3.2, 5, 5.5);
+    const key = new T.DirectionalLight(0xfff4e6, 2.1);
+    key.position.set(-3.8, 5.2, 3.2); // from the window, up on the left
     this.scene.add(key);
     this.camera = new T.PerspectiveCamera(20, 1, 1, 30);
     this.camera.position.z = DISTANCE;
@@ -66,15 +53,18 @@ export class Studio {
       uOutline: { value: this.#data(this.outline, OUTLINE_RES, 1, T.FloatType) },
       uDamage: { value: null },
       uContact: { value: Array.from({ length: glsl.MAX_CONTACTS }, () => new T.Vector4()) },
-      uCount: { value: 0 }, uSoft: { value: 1 }, uCrush: { value: 0 }, uDepth: { value: 1 }, uHole: { value: 0 },
-      uScale: { value: new T.Color(1, 1, 1) }, uFloor: { value: 0 }, uTime: { value: 0 },
+      uInward: { value: Array.from({ length: glsl.MAX_CONTACTS }, () => new T.Vector3()) },
+      uCount: { value: 0 }, uSoft: { value: 1 }, uCrush: { value: 0 }, uHole: { value: 0 },
+      uScale: { value: new T.Color(1, 1, 1) }, uGround: { value: new T.Vector4(0, 1, 0, 1) }, uSettle: { value: new T.Vector2() }, uBounce: { value: new T.Color('#ffe9ea').multiplyScalar(0.34) }, uTime: { value: 0 },
       uDecal: { value: null }, uFace: { value: null }, uFaceBox: { value: new T.Vector4() },
       uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 },
     };
-    this.noDamage = new Uint8Array(DAMAGE_RES * DAMAGE_RES);
-    this.damageTexture = this.#data(this.noDamage, DAMAGE_RES, DAMAGE_RES, T.UnsignedByteType, T.RedFormat);
+    this.noDamage = new Uint8Array(DAMAGE_RES ** 3);
+    const field = this.damageTexture = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
+    Object.assign(field, { format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, unpackAlignment: 1, needsUpdate: true });
     this.uniforms.uDamage.value = this.damageTexture;
     this.damageSeen = -1;
+    this.tint = new T.Color();
 
     this.decal = this.#painted(DECAL_RES, true);
     this.face = this.#painted(FACE_RES, true);
@@ -90,6 +80,8 @@ export class Studio {
     this.rig.add(this.skin);
     this.attached = [];
     this.built = '';
+    this.bench = new Bench(this.scene, this.uniforms);
+    this.lens = null;           // where things were in the last stage picture, for fingers
   }
 
   // ---- one frame ----
@@ -103,7 +95,125 @@ export class Studio {
    * @param o.size             canvas size in device pixels
    * @returns the canvas holding the image (copy it before the next call)
    */
-  render({ key, type, fillingKey, filling, color, expr = null, state = null, half, size, tilt = REST_TILT, turn = 0, time = 0, depth = 0 }) {
+  render({ half, size, tilt = PORTRAIT_TILT, turn = 0, ...look }) {
+    this.#dress(look);
+    this.uniforms.uGround.value.set(0, 1, 0, 1);
+    this.uniforms.uSettle.value.set(0, 0);
+    this.rig.rotation.set(tilt, turn, 0);
+    this.rig.position.set(0, 0, 0);
+    this.rig.scale.setScalar(1);
+    const px = Math.max(16, Math.round(size));
+    this.#size(px, px);
+    this.camera.position.set(0, 0, DISTANCE);
+    this.camera.rotation.set(0, 0, 0);
+    this.camera.fov = (2 * Math.atan(half / DISTANCE) * 180) / Math.PI;
+    this.camera.aspect = 1;
+    this.camera.updateProjectionMatrix();
+    this.bench.group.visible = false;
+    this.gl.render(this.scene, this.camera);
+    return this.canvas;
+  }
+
+  /**
+   * The squishy on its bench, filling the whole stage.
+   * @param view { width, height, center: [x, y], unit } in CSS pixels: the tray's middle goes to `center`,
+   *             and one stage unit there is `unit` pixels
+   * @param orbit [around, up] small camera drift; density = device pixels per CSS pixel
+   */
+  stage({ view, orbit = [0, 0], density, ...look }) {
+    const { state } = look, u = this.uniforms, body = this.#dress(look), ground = body.ground, k = state.R / view.unit, sq = state.squash;
+    u.uGround.value.set(...ground);
+    u.uSettle.value.set(0.085 + 0.05 * Math.max(0, sq), 1);
+    this.rig.rotation.set(-(body.solid.look.lean ?? 0), 0, 0);
+    this.rig.scale.setScalar(k);
+    this.rig.position.set(state.center.x / view.unit, ground[3] * k, (state.center.y / view.unit) * 0.4);
+    this.rig.updateMatrixWorld(true);
+
+    const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit } = view, cam = this.camera;
+    cam.position.set(Math.sin(orbit[0]) * Math.cos(pitch) * D, aim + Math.sin(pitch) * D, Math.cos(orbit[0]) * Math.cos(pitch) * D);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(0, aim, 0);
+    // a lens shifted so the tray sits in the free space between the title and the label
+    cam.fov = (2 * Math.atan(h / 2 / unit / D) * 180) / Math.PI; cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    cam.projectionMatrix.elements[8] = 1 - (2 * cx) / w;
+    cam.projectionMatrix.elements[9] = (2 * cy) / h - 1;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    cam.updateMatrixWorld(true);
+    this.lens = {
+      w, h, squash: look.filling.spread, soft: u.uSoft.value, solid: body.solid, ground, scale: u.uScale.value.clone(), sink: u.uSettle.value.x,
+      rig: this.rig.matrixWorld.clone(), back: this.rig.matrixWorld.clone().invert(), eye: cam.position.clone(), toScreen: cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse),
+    };
+    this.lens.fromScreen = this.lens.toScreen.clone().invert();
+
+    this.#size(Math.max(16, Math.round(w * density)), Math.max(16, Math.round(h * density)));
+    this.bench.group.visible = true;
+    this.bench.uniforms.uEye.value.copy(cam.position);
+    this.bench.castShadow(this.gl, body.shadow, this.rig, this.tint.set(look.color));
+    this.gl.render(this.scene, cam);
+    return this.canvas;
+  }
+
+  /** The body's surface under a stage point (CSS pixels): { at, n: the way out } in units of R, null for a miss, undefined before the first picture. */
+  pick(px, py) {
+    const l = this.lens;
+    if (!l) return undefined;
+    const ray = (x, y, own) => {
+      const far = new T.Vector3((x / l.w) * 2 - 1, 1 - (y / l.h) * 2, 0.9).applyMatrix4(l.fromScreen);
+      const [a, b] = [l.eye.clone(), far].map((p) => own(p.applyMatrix4(l.back)));
+      const way = b.map((v, i) => v - a[i]), length = Math.hypot(...way), hit = l.solid.trace(a, way);
+      if (!hit) return null;
+      // a finger pushes partly straight in and partly the way it points, so the dent stays under it
+      const out = hit.n.map((v, i) => v * 0.4 - (way[i] / length) * 0.6), size = Math.hypot(...out);
+      return { at: hit.at, n: out.map((v) => v / size), facing: -hit.n.reduce((sum, v, i) => sum + (v * way[i]) / length, 0) };
+    };
+    const hit = ray(px, py, (p) => this.#relax(p, l));
+    if (!hit) return null;
+    // a pressed body sinks and moves on screen, so look for the spot that ends up under the finger once pressed
+    let best = hit, miss = Infinity, x = px, y = py, dx = 0, dy = 0;
+    for (let i = 0; i < 12; i++) {
+      const spot = ray(x, y, (p) => p.toArray());
+      if (!spot || spot.facing < 0.42) { dx /= 2; dy /= 2; x -= dx; y -= dy; continue; } // over the edge, or nearly: step halfway back
+      const [sx, sy] = this.place(this.#pressed(spot, l)), off = Math.hypot(px - sx, py - sy);
+      if (off < miss) { best = spot; miss = off; }
+      if (off < 1) break;
+      dx = (px - sx) * 0.6; dy = (py - sy) * 0.6;
+      x += dx; y += dy;
+    }
+    return best;
+  }
+
+  /** About where a surface spot ends up under a full press: the short version of `deform` in the shader. */
+  #pressed({ at, n }, { ground: [gx, gy, gz, low], squash, soft }) {
+    const q = at.map((v, i) => v - n[i] * DENT * soft);
+    const up = q[0] * gx + q[1] * gy + q[2] * gz, wide = 1 + WIDEN * squash, high = (up + low) * (1 - FLATTEN * squash) - low;
+    return [gx, gy, gz].map((g, i) => (q[i] - up * g) * wide + g * high);
+  }
+
+  /** Undoes the overall squash, so a finger on a flattened body finds the right resting spot. */
+  #relax(p, { ground: [gx, gy, gz, low], scale, sink }) {
+    const up = p.x * gx + p.y * gy + p.z * gz, high = (up + low + sink) / scale.g - low;
+    return [[p.x, gx], [p.y, gy], [p.z, gz]].map(([v, g]) => (v - up * g) / scale.r + g * high);
+  }
+
+  /** The surface point in front of (x, y) in units of R, y up: for hands and the keyboard, which have no ray. */
+  front(key, type, x, y) {
+    const { solid } = this.#body(key, type), at = [x, y, solid.height(x, y)];
+    return { at, n: solid.outward(...at) };
+  }
+
+  /** Where a resting surface point is on the stage, in CSS pixels. */
+  place([x, y, z]) {
+    const l = this.lens, p = new T.Vector3(x, y, z).applyMatrix4(l.rig).applyMatrix4(l.toScreen);
+    return [((p.x + 1) / 2) * l.w, ((1 - p.y) / 2) * l.h];
+  }
+
+  #size(w, h) {
+    if (this.canvas.width !== w || this.canvas.height !== h) this.gl.setSize(w, h, false);
+  }
+
+  /** Puts on the right body, finish, face and dents. */
+  #dress({ key, type, fillingKey, filling, color, expr = null, state = null, time = 0, depth = 0 }) {
     const u = this.uniforms, body = this.#body(key, type), look = body.solid.look, fill = FILLING3D[fillingKey];
     this.#assemble(key, type, fillingKey, fill, body);
 
@@ -119,7 +229,6 @@ export class Studio {
     u.uLook.value.set(look.sheen, look.grain, look.pores, look.glow);
     u.uFill.value.set(fill.plates ?? 0, fill.gel ?? 0, fill.jelly ?? 0, fill.bits === 'crystals' ? 1 : 0);
     u.uDecalRough.value = { paw: 0.34, donut: 0.16, butter: 0.72, cube: 0.3, bun: 0.5 }[type.deco] ?? mat.roughness;
-    u.uDepth.value = look.depth;
     u.uHole.value = body.solid.hole;
     u.uCrush.value = filling.crush ?? 0;
     u.uSoft.value = filling.soft * (type.soft ?? 1);
@@ -130,18 +239,20 @@ export class Studio {
     this.#paintFace(type, color, expr, depth);
 
     // deformation
-    let sx = 1, sy = 1, floor = 0, count = 0;
+    let sx = 1, sy = 1, count = 0;
     if (state) {
       const breath = state.still ? 1 : 1 + 0.006 * Math.sin(time * 1.7), sq = state.squash;
-      sx = (1 + 0.12 * sq) * breath; sy = (1 - 0.075 * sq) * breath;
-      floor = body.solid.extent.y * (1 - sy / breath) * 0.9;
+      sx = (1 + WIDEN * sq) / breath ** 0.5; sy = (1 - FLATTEN * sq) * breath;
       // the deepest contacts win when there are more than the shader takes
       const contacts = [...state.contacts.values()].filter((c) => c.depth > 0.01).sort((a, b) => b.depth - a.depth).slice(0, glsl.MAX_CONTACTS);
-      for (const c of contacts) u.uContact.value[count++].set(c.x / state.R, -c.y / state.R, Math.min(1, c.depth), c.seed ?? 0);
+      for (const c of contacts) {
+        const { at, n } = c.spot ??= this.front(key, type, c.x / state.R, -c.y / state.R);
+        u.uInward.value[count].set(-n[0], -n[1], -n[2]);
+        u.uContact.value[count++].set(...at, Math.min(1, c.depth));
+      }
     }
     u.uCount.value = count;
-    u.uScale.value.setRGB(sx, sy, 1 + (sx - 1) * 0.5);
-    u.uFloor.value = floor;
+    u.uScale.value.setRGB(sx, sy, 1);
     for (let i = 0; i < OUTLINE_RES; i++) {
       const a = (i / OUTLINE_RES) * TAU;
       this.outline[i * 4] = radiusAt(body.solid.outline, a);
@@ -155,21 +266,10 @@ export class Studio {
       this.damageSeen = version; this.damageOf = damage;
     }
 
-    this.rig.rotation.set(tilt, turn, 0);
-    this.rig.position.set(state ? state.center.x / state.R : 0, state ? -state.center.y / state.R : 0, 0);
-    const px = Math.max(16, Math.round(size));
-    if (this.canvas.width !== px) this.gl.setSize(px, px, false);
-    this.camera.fov = (2 * Math.atan(half / DISTANCE) * 180) / Math.PI;
-    this.camera.updateProjectionMatrix();
-    this.gl.render(this.scene, this.camera);
-    return this.canvas;
+    return body;
   }
 
   solid(key, type) { return this.#body(key, type).solid; }
-
-  /** Resting surface point under a screen point, and back (both in units of R, y up). */
-  pick(key, type, x, y, tilt, turn) { return unproject(this.solid(key, type), x, y, tilt, turn); }
-  place(key, type, x, y, tilt, turn) { return project([x, y, this.solid(key, type).height(x, y)], tilt, turn); }
 
   /** Draws a resting squishy into a small canvas: picker cards, the collection, share cards. */
   portrait(canvas, type, filling, { size, dpr, color, expr }) {
@@ -189,11 +289,18 @@ export class Studio {
 
   #body(key, type) {
     if (!this.bodies.has(key)) {
-      const solid = solidFor(key, type), m = solid.mesh(this.detail), g = new T.BufferGeometry();
-      g.setAttribute('position', new T.BufferAttribute(m.position, 3));
-      g.setAttribute('normal', new T.BufferAttribute(m.normal, 3));
-      g.setIndex(new T.BufferAttribute(m.index, 1));
-      this.bodies.set(key, { solid, geometry: g, own: this.#pieces(bodyPieces(solid, type)), byFilling: new Map() });
+      const solid = solidFor(key, type);
+      const build = (detail) => {
+        const m = solid.mesh(detail), g = new T.BufferGeometry();
+        g.setAttribute('position', new T.BufferAttribute(m.position, 3));
+        g.setAttribute('normal', new T.BufferAttribute(m.normal, 3));
+        g.setIndex(new T.BufferAttribute(m.index, 1));
+        return g;
+      };
+      const shadow = build(84), lean = solid.look.lean ?? 0, up = [0, Math.cos(lean), Math.sin(lean)], p = shadow.getAttribute('position').array;
+      let low = 0; // how far below its center the leaning body touches the tray
+      for (let i = 0; i < p.length; i += 3) low = Math.max(low, -(p[i + 1] * up[1] + p[i + 2] * up[2]));
+      this.bodies.set(key, { solid, geometry: build(this.detail), shadow, ground: [...up, low], own: this.#pieces(bodyPieces(solid, type)), byFilling: new Map() });
     }
     return this.bodies.get(key);
   }
@@ -326,19 +433,19 @@ export class Studio {
     return t;
   }
 
-  /** A photo studio: big softbox above left, a strip light on the right, a warm bounce from below. */
+  /** The room the squishy reflects: one big paned window up on the left, a pale wall, a pink bench below. */
   #light() {
     const s = new T.Scene(), box = new T.BoxGeometry(1, 1, 1);
-    const add = (color, power, pos, scale) => {
+    const add = (color, power, pos, scale, look = [0, 0, 0]) => {
       const m = new T.Mesh(box, new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(power) }));
-      m.position.set(...pos); m.scale.set(...scale); m.lookAt(0, 0, 0); s.add(m);
+      m.position.set(...pos); m.scale.set(...scale); m.lookAt(...look); s.add(m);
     };
-    s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: new T.Color('#e9ecef').multiplyScalar(0.40), side: T.BackSide })));
-    add('#fffaf2', 19, [-5, 7, 7], [3.6, 2.8, 0.1]);
-    add('#ffffff', 8, [8, 2.5, 3.5], [1.2, 7, 0.1]);
-    add('#ffffff', 2.2, [0, 10, -2], [9, 5, 0.1]);
-    add('#ffffff', 0.7, [0, 0, -14], [40, 40, 0.1]); // bright paper behind, so glossy edges don't turn grey
-    add('#ffe3d2', 0.8, [0, -8, 3], [14, 8, 0.1]);
+    s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: new T.Color('#f1e6e4').multiplyScalar(0.36), side: T.BackSide })));
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add('#fffaf0', 15, [-7 + x * 1.0, 6.6 + y * 1.25, 4.6 + x * 1.2], [2.9, 2.35, 0.1], [x * 0.7, y * 0.9, x * 0.8]);
+    add('#fff6f2', 1.6, [8, 3, 4], [2.6, 7, 0.1]);        // the far wall giving some light back
+    add('#ffffff', 2.0, [0, 10, 0], [9, 7, 0.1]);         // ceiling
+    add('#ffffff', 0.75, [0, 0, -14], [40, 40, 0.1]);
+    add('#f7cdd5', 0.95, [0, -8, 3], [18, 14, 0.1]);      // the bench
     const pmrem = new T.PMREMGenerator(this.gl), map = pmrem.fromScene(s, 0.025).texture;
     pmrem.dispose();
     return map;

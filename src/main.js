@@ -105,8 +105,8 @@ document.addEventListener('click', (e) => {
 startScreen.addEventListener('click', (e) => {
   startAudio();
   // squish where they tapped (or the middle, from the keyboard), so the first touch already feels like the toy
-  const [x, y] = e.detail ? renderer.toLocal(e.clientX, e.clientY) : [0, 0];
-  squishy.press('tap', x, y, 0.95);
+  const [x, y, spot] = e.detail ? renderer.toLocal(e.clientX, e.clientY) : [0, 0];
+  squishy.press('tap', ...(spot === null ? [0, 0] : [x, y]), 0.95, undefined, spot);
   setTimeout(() => squishy.release('tap'), 240);
   renderer.canvas.focus({ preventScroll: true });
 });
@@ -379,7 +379,7 @@ const readTheme = () => {
 DARK.addEventListener?.('change', () => { theme = null; });
 // clips are full HD whatever the screen
 const onRecording = (on) => { renderer.setSharp(on, squishy.R); };
-const stageInfo = () => ({ canvas: renderer.canvas, center: renderer.center, radius: squishy.R, dpr: renderer.dpr });
+const stageInfo = () => ({ canvas: renderer.canvas, center: renderer.center, radius: squishy.R, unit: renderer.radius, dpr: renderer.dpr, scene: renderer.real });
 const record = bindRecord({
   button: $('record-button'), dialog: $('clip-dialog'), video: $('clip-video'),
   post: $('clip-post'), save: $('clip-save'), discard: $('clip-discard'),
@@ -514,6 +514,8 @@ function frame(now) {
   if (shouldDraw()) {
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#f2c94c');
+    const place = renderer.real ? 'bench' : 'paper';
+    if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
   record.frame(stageInfo());
 
@@ -534,6 +536,7 @@ requestAnimationFrame(frame);
 import('./render3d/studio.js').then(({ Studio }) => {
   const studio = new Studio();
   renderer.useStudio(studio, new URLSearchParams(location.search).get('quality') === 'high');
+  squishy.surface = (x, y) => studio.front(squishy.type.key, squishy.type, x / squishy.R, -y / squishy.R);
   setPortraits((canvas, type, { filling, ...opts }) => {
     if (studio.lost) return false;
     studio.portrait(canvas, type, FILLINGS[filling] ?? FILLINGS.butter, opts);

@@ -6,7 +6,7 @@ import { clamp } from '../core/math.js';
  *
  * @param canvas     the stage canvas
  * @param squishy    core/squishy.js instance
- * @param toLocal    (clientX, clientY) => [x, y] in squishy space
+ * @param toLocal    (clientX, clientY) => [x, y, spot?] in squishy space; spot is the 3D surface point, null = missed
  * @param beforePress  called first on every press (start audio inside the gesture)
  */
 export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {}) {
@@ -18,11 +18,15 @@ export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {
     const at = toLocal(e.clientX, e.clientY);
     if (!squishy.hits(...at)) return; // clicks on the empty background don't squish
     canvas.setPointerCapture(e.pointerId);
-    squishy.press(id(e), ...at, pressure(e));
+    const [x, y, spot] = at;
+    squishy.press(id(e), x, y, pressure(e), undefined, spot);
     e.preventDefault();
   });
   canvas.addEventListener('pointermove', (e) => {
-    squishy.move(id(e), ...toLocal(e.clientX, e.clientY), e.pointerType === 'pen' ? pressure(e) : null);
+    if (!squishy.isHeld(id(e))) return;
+    const [x, y, spot] = toLocal(e.clientX, e.clientY);
+    if (spot === null) return; // slid off the edge: the dent stays where it last was
+    squishy.move(id(e), x, y, e.pointerType === 'pen' ? pressure(e) : null, undefined, spot);
   });
   const end = (e) => squishy.release(id(e));
   canvas.addEventListener('pointerup', end);

@@ -38,6 +38,41 @@ export function scatter(solid, count, gap, seed, { margin = 0.985, keep = () => 
   return { points: out, rand };
 }
 
+/**
+ * Spreads points evenly over everything the camera can see of a solid: front, top and sides.
+ * `keep` gets the point and its normal.
+ */
+export function cover(solid, count, gap, seed, { keep = () => true, detail = 90 } = {}) {
+  const { position: P, normal: N, index: I } = solid.mesh(detail), rand = seeded(seed), sums = new Float32Array(I.length / 3);
+  let total = 0;
+  for (let t = 0; t < sums.length; t++) {
+    const [a, b, c] = [I[t * 3] * 3, I[t * 3 + 1] * 3, I[t * 3 + 2] * 3], u = [0, 1, 2].map((k) => P[b + k] - P[a + k]), v = [0, 1, 2].map((k) => P[c + k] - P[a + k]);
+    sums[t] = total += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+  }
+  const points = [], grid = new Map(), cell = (v) => Math.floor(v / gap);
+  for (let n = 0; n < count * 14 && points.length < count; n++) {
+    const want = rand() * total;
+    let lo = 0, hi = sums.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (sums[m] < want) lo = m + 1; else hi = m; }
+    let r = rand(), s = rand();
+    if (r + s > 1) { r = 1 - r; s = 1 - s; }
+    const [a, b, c] = [I[lo * 3] * 3, I[lo * 3 + 1] * 3, I[lo * 3 + 2] * 3], blend = (A) => [0, 1, 2].map((k) => A[a + k] * (1 - r - s) + A[b + k] * r + A[c + k] * s);
+    const at = blend(P), nn = blend(N), l = Math.hypot(...nn) || 1, up = nn.map((v) => v / l);
+    if (!keep(at, up)) continue;
+    const [i, j, k] = at.map(cell);
+    let free = true;
+    for (let x = i - 1; x <= i + 1 && free; x++) for (let y = j - 1; y <= j + 1 && free; y++) for (let z = k - 1; z <= k + 1 && free; z++) {
+      for (const q of grid.get(`${x},${y},${z}`) ?? []) if ((q[0] - at[0]) ** 2 + (q[1] - at[1]) ** 2 + (q[2] - at[2]) ** 2 < gap * gap) { free = false; break; }
+    }
+    if (!free) continue;
+    const id = `${i},${j},${k}`;
+    if (!grid.has(id)) grid.set(id, []);
+    grid.get(id).push(at);
+    points.push({ at, up });
+  }
+  return { points, rand };
+}
+
 const sink = (p, d) => ({ ...p, at: p.at.map((v, i) => v - p.up[i] * d) });
 
 /** Keeps bits off the face so expressions stay readable. */
@@ -69,13 +104,15 @@ export function bodyPieces(solid, type) {
 }
 
 export function fillingPieces(solid, type, look) {
-  const face = offFace(type.face);
+  const clear = offFace(type.face);
+  // the front and top, a little past the horizon; never over the eyes and mouth
+  const keep = ([x, y, z], up) => up[2] * 0.8 + up[1] * 0.6 > -0.35 && (z < 0 || clear(x, y));
   if (look.bits === 'beads') {
-    const { points, rand } = scatter(solid, 620, 0.088, 21, { keep: face });
+    const { points, rand } = cover(solid, 1100, 0.088, 21, { keep });
     return [{ kind: 'bead', list: points.map((p) => { const s = 0.040 + rand() * 0.018; return { ...sink(p, s * 0.25), size: [s, s, s], turn: 0, tint: null, tone: rand() }; }) }];
   }
   if (look.bits === 'crystals') {
-    const { points, rand } = scatter(solid, 1500, 0.034, 31, { keep: (x, y) => face(x, y) });
+    const { points, rand } = cover(solid, 2800, 0.034, 31, { keep });
     return [{ kind: 'crystal', list: points.map((p) => { const s = 0.009 + rand() ** 2 * 0.013; return { ...sink(p, -s * 0.15), size: [s, s * (0.8 + rand() * 0.5), s], turn: rand() * TAU, tint: '#ffffff', tone: rand() }; }) }];
   }
   return [];
