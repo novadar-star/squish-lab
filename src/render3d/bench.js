@@ -118,8 +118,16 @@ export class Bench {
       this.prop.frustumCulled = this.propShadow.frustumCulled = false;
       this.group.add(this.prop); this.casters.add(this.propShadow);
     }
-    this.prop.visible = this.propShadow.visible = !!g;
+    this.prop.visible = this.propShadow.visible = !!g && !this.plain;
     if (g) this.prop.geometry = this.propShadow.geometry = g;
+  }
+
+  /** A simpler bench for slow devices: flat tiles without the fine texture, and no small prop. */
+  setPlain(plain) {
+    if (!!this.top.material.defines.PLAIN === plain) return;
+    if (plain) this.top.material.defines.PLAIN = 1; else delete this.top.material.defines.PLAIN;
+    this.top.material.needsUpdate = true;
+    this.plain = plain; this.propKey = null;
   }
 
   /** Draws the shadow of the body as it is right now. `rig` holds its place on the tray. */

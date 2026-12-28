@@ -41,7 +41,8 @@ export class Studio {
     this.lost = false;
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scene.environment = this.#light(); });
-    this.detail = matchMedia('(pointer: coarse)').matches ? 180 : 260;
+    this.small = matchMedia('(pointer: coarse)').matches; // phones and tablets: the picture is small, so fewer points do
+    this.detail = this.small ? 132 : 240;
 
     this.scene = new T.Scene();
     this.scene.environment = this.#light();
@@ -91,6 +92,13 @@ export class Studio {
     this.built = '';
     this.bench = new Bench(this.scene, this.uniforms);
     this.lens = null;           // where things were in the last stage picture, for fingers
+  }
+
+  /** How much detail to draw; see STEPS in render/renderer.js. */
+  setDetail({ shadow, plain, loose }) {
+    this.bench.setDetail(...shadow);
+    this.bench.setPlain(plain);
+    this.loose.limitTo(loose);
   }
 
   // ---- one frame ----
@@ -459,7 +467,7 @@ export class Studio {
   #pieceShapes() {
     const lie = (g) => g.rotateZ(Math.PI / 2);
     return {
-      bead: new T.SphereGeometry(1, 14, 10), seed: new T.SphereGeometry(1, 12, 8), sesame: teardrop(),
+      bead: this.small ? new T.SphereGeometry(1, 9, 6) : new T.SphereGeometry(1, 14, 10), seed: new T.SphereGeometry(1, 12, 8), sesame: teardrop(),
       sprinkle: lie(new T.CapsuleGeometry(0.0185, 0.062, 5, 10)).translate(0, 0, 0.012),
       gummy: new T.SphereGeometry(1, 18, 14), block: softCube(), love: heartShape(),
       crystal: new T.BoxGeometry(1.6, 1.6, 1.6).rotateX(0.5).rotateY(0.6),

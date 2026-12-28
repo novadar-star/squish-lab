@@ -9,11 +9,12 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
 - **6 fillings**, each a different sound recipe: wax coat, floam, sugar scrub, vaseline, jelly, butter slime
 - Any squishy works with any filling. The filling makes the core sound; the body re-voices it and adds its own layer (glaze shatter, crust crackle, squeaks, heartbeat, foam sighing back in)
-- **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides
+- **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides. Pull them apart and the squishy stretches and wobbles back; push them together and it bulges. Two fists on camera do the same
 - **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device)
-- **You see the crunch, not just hear it**: wax breaks into plates along real cracks, floam beads and sugar crystals crowd into the dent, and the body jolts with each crunch sound. Crunch coats re-form while the squishy rests, so every new squeeze crunches
+- **You see the crunch, not just hear it**: wax cracks off in flakes that fall and settle on the tray until the soft body underneath is bare (**New coat** brings it back), a few sugar crystals or floam beads come loose with each press, and the body jolts with each crunch sound
 - **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents
-- **Real 3D bodies**: textured, softly lit, and they turn a little toward your pointer. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
+- **A pastel pink lab bench**: every squishy sits in a white tray with real shadows, window light and one small prop that shows its size. You can press it anywhere you see it, the top included, and recorded clips show the bench too
+- **Real 3D bodies**: textured and softly lit, and the view moves a little with your pointer. Jelly is see-through, with small shapes floating inside. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
 - **Shuffle**: one tap for a random squishy, filling and color
 - **Pressing reads as pressing**: the body flattens and spreads on its surface, and the art under your finger (pads, seeds, sprinkles, beads, face) is pulled in and compressed
 - **First tap is the first squish**: no blocking start screen; the tap that turns sound on squishes right where you touched
@@ -70,7 +71,7 @@ audio/engine.js ── Web Audio graph: sources → body resonance → body tone
 
 **Why each squishy sounds different:** all sound passes through the squishy's body: a resonant peak and a tone cutoff (the butter block is muffled, the dice cube is bright and hollow). Bodies also add a signature voice and, optionally, a surface crunch of their own that wears independently of the filling.
 
-**How the 3D works:** each body's outline is inflated into a solid, then carved (pores, pads, dice pips, seeds). A press bends the surface in the vertex shader, and beads and seeds follow the same bend. `core/damage.js` remembers where the coat has been broken; the shader turns that into wax plates and cracks, and it heals over a few seconds. If a device can't keep up, the 3D is drawn at a lower resolution first, and the 2D drawing takes over if even that is too slow. Add `?quality=high` to the address to switch this off, for example for screenshots.
+**How the 3D works:** each body's outline is inflated into a solid, then carved (pores, pads, dice pips, seeds). A press bends the surface in the vertex shader, and beads and seeds follow the same bend. `core/damage.js` remembers where the coat has been broken and `core/coat.js` where the wax is gone; both are small 3D grids the shader reads. `render3d/bench.js` flattens the squished body onto the tray to get its real shadow, and `render3d/loose.js` moves the pieces that broke off (200 at most, the oldest are reused). If a device can't keep up it gives up sharpness first, then shadow quality, background detail and loose pieces (`STEPS` in `render/renderer.js`). The 2D drawing takes over only when 3D can't run at all, and 3D is tried again later. Add `?quality=high` to the address to switch this off, for example for screenshots.
 
 ## Project layout
 
@@ -86,12 +87,14 @@ src/
     squishies.js        bodies: shape, motion, body sound   ← add squishies here
     fillings.js         fillings: sound recipe + feel       ← add fillings here
     bodies3d.js         3D look of each squishy and filling ← and give them their look here
+    stage3d.js          the lab bench: camera, tray, window light, colors
     palette.js          swatches and fixed colors
   core/
     math.js             small helpers
     shape.js            shape definitions → radius-per-angle tables
     squishy.js          physics and contacts (no DOM, unit-tested)
     damage.js           where the coat is broken, and how it heals (unit-tested)
+    coat.js             the wax shell and which parts have come off (unit-tested)
     settings.js         load/save preferences
   audio/
     engine.js           Web Audio graph and primitives (grain, burst, tone)
@@ -111,6 +114,9 @@ src/
   render3d/
     studio.js           the 3D scene: lights, camera, drawing one squishy, small portraits
     solid.js            outline → inflated, carved 3D mesh (no DOM, unit-tested)
+    bench.js            the lab bench: tiles, tray, blurred wall, real shadows, loose pieces
+    props.js            one small prop per squishy
+    loose.js            pieces that broke off: how they fall, slide and settle (unit-tested)
     pieces.js           where beads, crystals, seeds and sprinkles sit (unit-tested)
     decals.js           printed surface art: face, icing, pads, butter wrapper
     shaders.js          the press bend, wax plates, cracks and finish

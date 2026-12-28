@@ -30,7 +30,7 @@ float damageAt(vec3 p) { return texture(uDamage, p / 3. + .5).r; }
 /* how hard each point is pressed, 0 far from any finger */
 float pressAt(vec3 p) {
   float sum = 0.;
-  for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec3 d = p - uContact[i].xyz; sum += uContact[i].w * exp(-dot(d, d) / .085); }
+  for (int i = 0; i < ${MAX_CONTACTS}; i++) { if (i >= uCount) break; vec3 d = p - uContact[i].xyz; float r2 = dot(d, d); if (r2 < .5) sum += uContact[i].w * exp(-r2 / .085); }
   return sum;
 }
 `;
@@ -72,9 +72,11 @@ vec3 deform(vec3 p, vec3 n) {
     if (i >= uCount) break;
     vec4 c = uContact[i];
     vec3 to = uInward[i], d = p - c.xyz;
+    float r2 = dot(d, d);
+    if (r2 > .95) continue; // too far to feel it
     // only the side that faces the finger gives way
     float side = smoothstep(-.55, .15, -dot(n, to));
-    float s = .2 + .07 * c.w, r2 = dot(d, d), w = exp(-r2 / (2. * s * s)), l = sqrt(r2);
+    float s = .2 + .07 * c.w, w = exp(-r2 / (2. * s * s)), l = sqrt(r2);
     float e = (l - s * 2.05) / (s * .6), rim = exp(-e * e);
     q += to * (w * .44 - rim * .065) * c.w * uSoft * side;
     q -= (d - to * dot(d, to)) * w * .30 * c.w * uSoft * side;
@@ -447,8 +449,12 @@ void main() {
   // thin grout, a soft rounded edge on every tile, and lines that go out of focus further away
   vec2 line = smoothstep(vec2(.5 - .013) - px, vec2(.5 - .013) + px, f) * min(vec2(1.), .032 / (px + .016));
   float grout = max(line.x, line.y);
+#ifdef PLAIN
+  vec3 base = uTile;
+#else
   vec3 base = mix(uTile, uTile2, h22(cell + 9.).x);
   base *= .985 + .03 * noise3(vec3(vAt.xz * 26., 1.)) * smoothstep(4., 1., away);
+#endif
   base = mix(base, uGrout, grout * .85);
   float d = rect(vAt.xz, uTray.xy, uTray.z), cast2 = rect(vAt.xz - vec2(.05, .02), uTray.xy, uTray.z);
   float open = 1. - .34 * exp(-max(d, 0.) * 11.) - .16 * exp(-max(d, 0.) * 2.6);

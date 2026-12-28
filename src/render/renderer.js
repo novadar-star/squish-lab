@@ -3,8 +3,22 @@ import { drawSurface, drawOverlay } from './decorations.js';
 import * as fx from './effects.js';
 import { CAMERA, CLIP_REACH } from '../config/stage3d.js';
 
-const SLOW_FRAME = 1 / 40;    // a steady average worse than this lowers the 3D resolution one step
-const HOPELESS_FRAME = 1 / 12; // still worse than this at the lowest resolution: use the 2D drawing
+const SLOW_FRAME = 1 / 40;    // a steady average worse than this gives up one step of detail
+const FAST_FRAME = 1 / 57;    // and this good for a while earns one back
+const HOPELESS_FRAME = 0.35;  // worse than this with everything given up: 3D can't really run here
+const HICCUP = 0.6;           // a single longer frame is a pause, not a slow device
+const SETTLE = 2;             // seconds to ignore after loading or coming back to the tab
+const RETRY = 30;             // seconds in 2D before 3D gets another try (doubles each time)
+
+/** What a slow device gives up, in this order: sharpness, soft shadows, background detail, loose pieces. */
+export const STEPS = [
+  { density: 1, shadow: [320, 32], plain: false, loose: 200 },
+  { density: 0.75, shadow: [320, 32], plain: false, loose: 200 },
+  { density: 0.55, shadow: [320, 32], plain: false, loose: 200 },
+  { density: 0.55, shadow: [160, 14], plain: false, loose: 200 },
+  { density: 0.55, shadow: [160, 14], plain: true, loose: 200 },
+  { density: 0.55, shadow: [160, 14], plain: true, loose: 60 },
+];
 
 /**
  * Draws the squishy onto a canvas: the cartoon look with 2D layers, the realistic look by copying
@@ -30,8 +44,11 @@ export class Renderer {
     this.real = false;       // the last frame was 3D
     this.orbit = [0, 0];     // the camera drifts a little with the mouse, so you can see it's all solid
     this.sharp = 0;          // lowest pixel density allowed (raised while recording)
-    this.quality = 1;
-    this.pace = { time: 0, frames: 0 };
+    this.level = 0;          // how many STEPS of detail have been given up
+    this.pace = { time: 0, frames: 0, wait: SETTLE };
+    this.benched = null;     // 3D set aside for a while: { studio, wait }
+    this.tries = 0; this.raises = 0; this.smooth = 0;
+    document.addEventListener('visibilitychange', () => this.rest());
     // resizing wipes the canvas, so wait for the next frame, which redraws it right away (no blank flash)
     new ResizeObserver(() => { this.stale = true; }).observe(canvas);
     window.addEventListener('scroll', () => this.#measure(), { passive: true });
@@ -39,7 +56,7 @@ export class Renderer {
   }
 
   /** @param insist keep full 3D quality however slow it is (?quality=high, for screenshots) */
-  useStudio(studio, insist = false) { Object.assign(this, { studio, insist, warming: true, cleared: true }); }
+  useStudio(studio, insist = false) { Object.assign(this, { studio, insist, cleared: true }); this.rest(); }
 
   /** Raises the pixel density so a recorded clip is drawn at full HD even on a standard screen. */
   setSharp(on, radius = this.radius) {
@@ -87,7 +104,7 @@ export class Renderer {
   }
 
   /** A crunch: small pieces of the coat come loose under the finger. */
-  shed(squishy, intensity) { if (this.real) this.studio.shed(squishy, intensity); }
+  shed(squishy, intensity) { if (this.real) this.studio?.shed(squishy, intensity); }
 
   /** Space the overlay text and buttons occupy at the top and bottom of the stage, measured by the page. */
   setInsets(top, bottom) {
@@ -99,7 +116,7 @@ export class Renderer {
   /** True while still gliding toward a new layout (and right after a resize clears the canvas). */
   get moving() {
     if (!this.target || this.cleared) { this.cleared = false; return true; }
-    if (this.swaying || (this.real && this.studio.loose.moving)) return true;
+    if (this.swaying || (this.real && this.studio?.loose.moving)) return true;
     return Math.abs(this.target.radius - this.radius) > 0.3 || Math.abs(this.target.center[0] - this.center[0]) > 0.3 || Math.abs(this.target.center[1] - this.center[1]) > 0.3;
   }
 
@@ -177,20 +194,49 @@ export class Renderer {
     this.orbit = this.orbit.map((v, i) => v + (goal[i] - v) * k);
   }
 
+  /** Lets the pace settle before judging it again: after loading, or when the tab comes back. */
+  rest(seconds = SETTLE) { this.pace = { time: 0, frames: 0, wait: seconds }; }
+
   /**
-   * Watches real frame times. A device that can't keep up gets a slightly softer 3D image, and one
-   * with no usable graphics chip goes back to the 2D drawing.
+   * Watches real frame times. A device that can't keep up gives something up, one step at a time and
+   * least visible first (see STEPS). Only when 3D is unusable even then does the 2D drawing take over,
+   * and 3D gets another try later.
    */
   keepPace(dt) {
-    if (!this.real || document.hidden) return;
-    this.pace.time += dt; this.pace.frames++;
-    if (this.pace.frames < 50 && this.pace.time < 3) return;
-    const average = this.pace.time / this.pace.frames;
-    this.pace = { time: 0, frames: 0 };
-    if (this.warming) { this.warming = false; return; } // the first stretch includes one-time setup
-    if (this.insist || this.sharp) return;
-    if (average > SLOW_FRAME && this.quality > 0.5) this.quality -= 0.25;
-    else if (average > HOPELESS_FRAME) { this.studio = null; this.cleared = true; }
+    if (document.hidden) return;
+    if (this.benched) {
+      this.benched.wait -= Math.min(dt, 1);
+      if (this.benched.wait > 0) return;
+      this.studio = this.benched.studio; this.benched = null; this.cleared = true;
+      this.rest();
+      return;
+    }
+    if (!this.real || this.insist || this.sharp) return;
+    const pace = this.pace;
+    if (pace.wait > 0) { pace.wait -= Math.min(dt, 0.25); return; }
+    // one long pause is the browser busy with something else; several in a row are a slow device
+    const pause = dt > HICCUP && !pace.paused;
+    pace.paused = dt > HICCUP;
+    if (pause) return;
+    pace.time += dt; pace.frames++;
+    if (pace.frames < 50 && pace.time < 3) return;
+    const average = pace.time / pace.frames;
+    this.pace = { time: 0, frames: 0, wait: 0 };
+    if (average > SLOW_FRAME && this.level < STEPS.length - 1) { this.#setLevel(this.level + 1); this.smooth = 0; }
+    else if (average > HOPELESS_FRAME) {
+      this.tries++;
+      this.benched = { studio: this.studio, wait: RETRY * 2 ** (this.tries - 1) }; // 30 s, a minute, two…
+      this.studio = null; this.cleared = true;
+    } else if (average < FAST_FRAME && this.level > 0 && this.raises < 2 && ++this.smooth >= 6) {
+      // it was only busy for a while: take one step back up, but don't keep trying
+      this.raises++; this.smooth = 0; this.#setLevel(this.level - 1);
+    }
+  }
+
+  #setLevel(level) {
+    this.level = level;
+    this.studio?.setDetail(STEPS[level]);
+    this.cleared = true;
   }
 
   /** A long stretch would leave a narrow screen, so the camera moves back just enough. */
@@ -209,7 +255,7 @@ export class Renderer {
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
       view: { width, height, center: this.center, unit: this.radius, zoom: this.#stepBack(squishy) }, orbit: this.orbit,
-      density: this.dpr * (this.sharp ? 1 : this.quality),
+      density: this.dpr * (this.sharp ? 1 : STEPS[this.level].density),
     });
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, 0, 0, width, height);

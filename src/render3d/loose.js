@@ -25,6 +25,8 @@ export class Loose {
     this.time = 0;
   }
 
+  limitTo(n) { this.limit = Math.min(n, this.max); while (this.pieces.length > this.limit) this.pieces.shift().home?.(); this.version++; }
+
   clear() { for (const p of this.pieces) p.home?.(); this.pieces = []; this.version++; }
 
   get moving() { return this.pieces.some((p) => !p.rest); }
