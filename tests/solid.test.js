@@ -36,6 +36,10 @@ test('beads, crystals, seeds and sprinkles sit on the body, not beside it', () =
     const groups = [...bodyPieces(solid, type), ...Object.values(FILLING3D).flatMap((look) => fillingPieces(solid, type, look))];
     for (const { kind, list } of groups) {
       assert.ok(list.length > 0, `${key} has no ${kind}`);
+      if (list[0].home) { // what floats in the jelly stays inside it
+        for (const { at } of list) assert.ok(solid.field(...at) < 0, `${key} ${kind} pokes out`);
+        continue;
+      }
       if (kind === 'leaf' || kind === 'stem') continue;
       for (const { at, up } of list) {
         assert.ok(Math.abs(Math.hypot(...up) - 1) < 1e-6, `${key} ${kind} normal`);

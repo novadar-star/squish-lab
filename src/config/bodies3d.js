@@ -23,7 +23,7 @@ export const BODY3D = {
   paw:    { depth: 0.66, round: 0.44, sheen: 0.60, grain: 0.60, pores: 50, glow: 0.24, lean: 0.38, base: 0.04 },
   berry:  { depth: 0.80, round: 0.50, sheen: 0.00, grain: 0.35, pores: 24, glow: 0.26, lean: 0.98, turn: 0.32, back: 0.08 },
   cube:   { depth: 0.80, round: 0.20, sheen: 0.10, grain: 0.35, pores: 44, glow: 0.26, turn: 0.42 },
-  heart:  { depth: 0.66, round: 0.50, sheen: 0.20, grain: 0.35, pores: 44, glow: 0.28, lean: 1.2, back: 0.22 },
+  heart:  { depth: 0.66, round: 0.50, sheen: 0.20, grain: 0.35, pores: 44, glow: 0.28, lean: 1.2, back: 0.32 },
 };
 
 /**

@@ -25,6 +25,7 @@ const DENT = 0.5;                  // how far a full press goes in, in R (see `d
 const WIDEN = 0.12, FLATTEN = 0.07; // how much the whole body spreads and sinks when squashed
 // how often a crunch sends a piece flying: wax sheds a lot, sugar and beads only a few per press
 const SHED = { flake: 0.42, crystals: 0.075, beads: 0.034 };
+const WHITE = new T.Color(1, 1, 1);
 const FACE_HALF = 0.62;            // half of the face texture's reach, times the face size
 const OUTLINE_RES = 256;
 const DECAL_RES = 2048, FACE_RES = 640;
@@ -59,7 +60,7 @@ export class Studio {
       uContact: { value: Array.from({ length: glsl.MAX_CONTACTS }, () => new T.Vector4()) },
       uInward: { value: Array.from({ length: glsl.MAX_CONTACTS }, () => new T.Vector3()) },
       uCount: { value: 0 }, uSoft: { value: 1 }, uCrush: { value: 0 }, uHole: { value: 0 },
-      uScale: { value: new T.Color(1, 1, 1) }, uGround: { value: new T.Vector4(0, 1, 0, 1) }, uSettle: { value: new T.Vector2() }, uBounce: { value: new T.Color('#ffe9ea').multiplyScalar(0.34) }, uTime: { value: 0 },
+      uScale: { value: new T.Color(1, 1, 1) }, uGround: { value: new T.Vector4(0, 1, 0, 1) }, uSettle: { value: new T.Vector2() }, uStretch: { value: new T.Vector4(1, 0, 0, 0) }, uBounce: { value: new T.Color('#ffe9ea').multiplyScalar(0.34) }, uTime: { value: 0 },
       uDecal: { value: null }, uFace: { value: null }, uFaceBox: { value: new T.Vector4() },
       uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 },
     };
@@ -138,12 +139,12 @@ export class Studio {
     this.rig.position.set(state.center.x / view.unit, ground[3] * k, (state.center.y / view.unit) * 0.4 - back);
     this.rig.updateMatrixWorld(true);
 
-    const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit } = view, cam = this.camera;
+    const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit, zoom = 1 } = view, cam = this.camera;
     cam.position.set(Math.sin(orbit[0]) * Math.cos(pitch) * D, aim + Math.sin(pitch) * D, Math.cos(orbit[0]) * Math.cos(pitch) * D);
     cam.up.set(0, 1, 0);
     cam.lookAt(0, aim, 0);
     // a lens shifted so the tray sits in the free space between the title and the label
-    cam.fov = (2 * Math.atan(h / 2 / unit / D) * 180) / Math.PI; cam.aspect = w / h;
+    cam.fov = (2 * Math.atan(h / 2 / (unit * zoom) / D) * 180) / Math.PI; cam.aspect = w / h;
     cam.updateProjectionMatrix();
     cam.projectionMatrix.elements[8] = 1 - (2 * cx) / w;
     cam.projectionMatrix.elements[9] = (2 * cy) / h - 1;
@@ -159,6 +160,7 @@ export class Studio {
     this.#size(Math.max(16, Math.round(w * density)), Math.max(16, Math.round(h * density)));
     this.bench.group.visible = true;
     this.bench.uniforms.uEye.value.copy(cam.position);
+    this.bench.uniforms.uThrough.value = FILLING3D[look.fillingKey].jelly ?? 0;
     this.bench.setProp(look.key);
     this.#keepLoose(look);
     this.bench.setLoose(this.loose);
@@ -201,6 +203,32 @@ export class Studio {
     const q = at.map((v, i) => v - n[i] * DENT * soft);
     const up = q[0] * gx + q[1] * gy + q[2] * gz, wide = 1 + WIDEN * squash, high = (up + low) * (1 - FLATTEN * squash) - low;
     return [gx, gy, gz].map((g, i) => (q[i] - up * g) * wide + g * high);
+  }
+
+  /** Lets the shapes inside the jelly drift, and slip away from a finger. */
+  #float(mesh, state, color, time) {
+    const { list } = mesh.userData, at = mesh.geometry.getAttribute('aAt'), tint = mesh.geometry.getAttribute('aTint'), turn = mesh.geometry.getAttribute('aTurn');
+    const own = new T.Color(color), dt = Math.min(0.05, Math.max(0, time - (this.floatTime ?? time)));
+    this.floatTime = time;
+    list.forEach((p, i) => {
+      const t = state && !state.still ? time * 0.35 + p.phase : p.phase, away = [0, 0, 0];
+      for (const c of state?.contacts.values() ?? []) {
+        if (!c.spot || c.depth < 0.02) continue;
+        const d = p.home.map((v, k) => v - c.spot.at[k] * 0.75), l = Math.hypot(...d) || 1, push = 0.34 * c.depth * Math.exp((-l * l) / 0.22);
+        for (let k = 0; k < 3; k++) away[k] += (d[k] / l) * push * (k === 2 ? 0.5 : 1);
+      }
+      p.off ??= [0, 0, 0];
+      const k = state ? 1 - Math.exp(-dt * 3.2) : 1;
+      p.off = p.off.map((v, n) => v + (away[n] - v) * k);
+      at.setXYZ(i, p.home[0] + 0.035 * Math.sin(t) + p.off[0], p.home[1] + 0.045 * Math.sin(t * 0.8 + 2) + p.off[1], p.home[2] + 0.03 * Math.cos(t * 0.9) + p.off[2]);
+      turn.setX(i, p.turn + 0.3 * Math.sin(t * 0.5));
+      // further in means more jelly in front of it, so it takes on more of its color
+      const c = this.tint.copy(own), deep = Math.max(0, Math.min(1, 0.5 - p.home[2]));
+      if (p.pale > 0) c.lerp(WHITE, p.pale); else c.multiplyScalar(1 + p.pale);
+      c.lerp(own, deep * 0.55);
+      tint.setXYZ(i, c.r, c.g, c.b);
+    });
+    at.needsUpdate = tint.needsUpdate = turn.needsUpdate = true;
   }
 
   // ---- pieces that break off ----
@@ -324,7 +352,13 @@ export class Studio {
     if (this.decal.key !== paintKey) { this.decal.key = paintKey; paintDecal(this.decal.canvas, type.deco, color); this.decal.texture.needsUpdate = true; }
     this.#paintFace(type, color, expr, depth);
 
+    if (fill.jelly) this.#float(body.byFilling.get(fillingKey)[0], state, color, time);
+
     // deformation
+    const pull = state?.stretch;
+    const { turn = 0 } = body.solid.look; // a body turned to the side is still pulled across the screen
+    u.uStretch.value.set(pull ? Math.cos(pull.angle) * Math.cos(turn) : 1, pull ? -Math.sin(pull.angle) : 0, pull ? Math.cos(pull.angle) * Math.sin(turn) : 0, pull?.amount ?? 0);
+    if (pull) { const v = u.uStretch.value, l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; }
     let sx = 1, sy = 1, count = 0;
     if (state) {
       const breath = state.still ? 1 : 1 + 0.006 * Math.sin(time * 1.7), sq = state.squash;
@@ -334,7 +368,7 @@ export class Studio {
       for (const c of contacts) {
         const { at, n } = c.spot ??= this.front(key, type, c.x / state.R, -c.y / state.R);
         u.uInward.value[count].set(-n[0], -n[1], -n[2]);
-        u.uContact.value[count++].set(...at, Math.min(1, c.depth));
+        u.uContact.value[count++].set(...at, Math.min(1, c.depth) * (1 - 1.5 * Math.abs(pull.amount))); // fingers that pull hold on, they don't dig in
       }
     }
     u.uCount.value = count;
@@ -400,7 +434,7 @@ export class Studio {
     this.attached = [...body.own, ...body.byFilling.get(fillingKey)];
     if (this.attached.length) this.rig.add(...this.attached);
     this.skin.geometry = body.geometry;
-    this.skin.material = this.#skin(type.deco ?? 'plain');
+    this.skin.material = this.#skin(type.deco ?? 'plain', !!fill.jelly);
   }
 
   #pieces(groups) {
@@ -414,7 +448,7 @@ export class Studio {
       const c = new T.Color();
       put('aAt', 3, (p) => p.at); put('aUp', 3, (p) => p.up); put('aSize', 3, (p) => p.size); put('aTurn', 1, (p) => [p.turn]);
       // a negative tint asks the shader for the body's own color, varied by `tone`
-      put('aTint', 3, (p) => { if (!p.tint) return [-1, p.tone, 0]; c.set(p.tint); return [c.r, c.g, c.b]; });
+      put('aTint', 3, (p) => { if (p.home) return [1, 1, 1]; if (!p.tint) return [-1, p.tone, 0]; c.set(p.tint); return [c.r, c.g, c.b]; });
       const mesh = new T.Mesh(g, this.pieceMaterials[kind]);
       mesh.frustumCulled = false;
       mesh.userData.list = list;
@@ -427,6 +461,7 @@ export class Studio {
     return {
       bead: new T.SphereGeometry(1, 14, 10), seed: new T.SphereGeometry(1, 12, 8), sesame: teardrop(),
       sprinkle: lie(new T.CapsuleGeometry(0.0185, 0.062, 5, 10)).translate(0, 0, 0.012),
+      gummy: new T.SphereGeometry(1, 18, 14), block: softCube(), love: heartShape(),
       crystal: new T.BoxGeometry(1.6, 1.6, 1.6).rotateX(0.5).rotateY(0.6),
       leaf: leaf(), stem: new T.CylinderGeometry(0.026, 0.036, 0.24, 12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.1),
     };
@@ -435,7 +470,9 @@ export class Studio {
   #pieceMaterials() {
     const make = (o) => this.#splice(new T.MeshPhysicalMaterial(o), true);
     const seed = make({ roughness: 0.35, clearcoat: 0.4 });
+    const gummy = make({ roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2 });
     return {
+      gummy, block: gummy, love: gummy,
       bead: make({ roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3 }), seed, sesame: make({ roughness: 0.5 }),
       sprinkle: make({ roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }),
       crystal: make({ roughness: 0.12, transparent: true, opacity: 0.78, clearcoat: 1, clearcoatRoughness: 0.05 }),
@@ -443,14 +480,15 @@ export class Studio {
     };
   }
 
-  #skin(deco) {
-    if (!this.skins.has(deco)) {
+  #skin(deco, clear = false) {
+    const id = deco + clear;
+    if (!this.skins.has(id)) {
       // sheen and clearcoat start above zero so the material compiles once with both
-      const m = new T.MeshPhysicalMaterial({ clearcoat: 0.5, sheen: 0.5 });
+      const m = new T.MeshPhysicalMaterial({ clearcoat: 0.5, sheen: 0.5, transparent: clear });
       m.defines[`DECO_${deco.toUpperCase()}`] = 1;
-      this.skins.set(deco, this.#splice(m, false));
+      this.skins.set(id, this.#splice(m, false));
     }
-    return this.skins.get(deco);
+    return this.skins.get(id);
   }
 
   /** Splices the squish into a physical material. `piece` = instanced bits instead of the skin. */
@@ -546,6 +584,22 @@ function leaf() {
     const t = p.getX(i) + 0.5, side = p.getY(i) * 2, w = 0.135 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.12)) ** 0.7 * (1 - t ** 4) ** 0.8;
     p.setXYZ(i, t * 0.52, side * w, 0.035 + 0.10 * Math.sin(t * 2.4) - 0.24 * t * t + 0.035 * Math.abs(side) * (1 - t));
   }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A ball pushed out into a cube with soft corners. */
+function softCube() {
+  const g = new T.SphereGeometry(1, 28, 20), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], k = 0.86 / v.reduce((s, x) => s + Math.abs(x) ** 6, 0) ** (1 / 6); p.setXYZ(i, ...v.map((x) => x * k)); }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A small puffy heart. */
+function heartShape() {
+  const g = new T.SphereGeometry(1, 32, 22), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setXYZ(i, x * 1.15, y * 1.05 + 0.62 * Math.sqrt(Math.abs(x)) - 0.42, p.getZ(i) * 0.62); }
   g.computeVertexNormals();
   return g;
 }

@@ -8,6 +8,8 @@ const DENT_DEPTH = 0.24;       // how far the rim pulls in near a press
 const BULGE = 0.05;            // how far the rest of the rim pushes out
 const TRAIL_SPACING = 0.18;    // kneading leaves a dent every this many R of travel
 const MAX_IMPRINTS = 20;       // lingering dents kept at once
+const STRETCH_MAX = 0.38;       // longest pull: about 1.46 times as wide, and thinner to match
+const SQUEEZE_MAX = 0.27;       // furthest two fingers can push it together
 const HEAL_DELAY = 0.4;        // seconds of rest before a crunchy surface starts re-forming
 const HEAL_RATE = 1.2;         // per second; a worn coat is ~95% fresh again after about 2.5 s of rest
 
@@ -35,6 +37,9 @@ export class Squishy {
     this.squashVel = 0;
     this.center = { x: 0, y: 0 };         // drift toward where it's pressed (kneading)
     this.centerVel = { x: 0, y: 0 };
+    this.stretch = { amount: 0, vel: 0, angle: 0, goal: 0 }; // pulled long (+) or pushed together (-), along `angle` on screen
+    this.pair = null;                     // the two fingers doing it
+    this.stretchy = false;                // only the 3D look can show it
     this.active = null;                   // the contact doing the most work right now
     this.wear = { coat: 1, skin: 1 };     // filling coat and body surface (glaze/crust), 1 = fresh
     this.cracks = [];
@@ -121,6 +126,7 @@ export class Squishy {
   move(id, x, y, pressure = null, now = performance.now(), spot = null) {
     const c = this.contacts.get(id);
     if (!c || !c.held) return;
+    if (this.pulling) { if (pressure != null) c.pressure = pressure; return; } // the fingers hold on to where they are
     [x, y] = this.clampToBody(x, y);
     const dt = Math.max(1, now - c.last.t) / 1000;
     c.speed = c.speed * 0.6 + (Math.hypot(x - c.last.x, y - c.last.y) / dt) * 0.4;
@@ -144,10 +150,37 @@ export class Squishy {
     for (const old of imprints.slice(0, Math.max(0, imprints.length - MAX_IMPRINTS))) this.contacts.delete(old.id);
   }
 
+  /**
+   * Where a finger or fist really is, in pixels, on the body or not. Two of them pulling apart stretch
+   * the squishy; pushing together makes it bulge.
+   */
+  reach(id, x, y, now = performance.now()) {
+    const c = this.contacts.get(id);
+    if (!c?.held) return;
+    if (c.reach) c.pull = Math.hypot(x - c.reach.x, y - c.reach.y) / Math.max(0.004, (now - c.reach.t) / 1000);
+    c.reach = { x, y, t: now };
+    if (!this.stretchy) return;
+    const s = this.stretch, two = [...this.contacts.values()].filter((o) => o.held && o.reach);
+    if (two.length < 2) { this.pair = null; return; }
+    const [a, b] = two, dx = b.reach.x - a.reach.x, dy = b.reach.y - a.reach.y, apart = Math.max(this.R * 0.25, Math.hypot(dx, dy));
+    if (!this.pair || this.pair.ids !== a.id + b.id) this.pair = { ids: a.id + b.id, apart, from: Math.abs(s.amount) > 0.03 ? s.amount : 0 };
+    const pull = this.pair.from + Math.log(apart / this.pair.apart) * 0.8;
+    s.goal = pull > 0 ? STRETCH_MAX * Math.tanh(pull / STRETCH_MAX) : SQUEEZE_MAX * Math.tanh(pull / SQUEEZE_MAX);
+    // the axis follows the fingers, as a line: turning it half way round changes nothing
+    let turn = Math.atan2(dy, dx) - s.angle;
+    turn -= Math.PI * Math.round(turn / Math.PI);
+    s.angle += Math.abs(s.amount) < 0.04 ? turn : turn * 0.25;
+    if (this.pulling) for (const o of two) o.speed = o.speed * 0.7 + Math.min(this.R * 6, o.pull ?? 0) * 0.3; // you hear it stretch
+  }
+
+  /** True once two fingers are clearly pulling or pushing, not just kneading. */
+  get pulling() { return !!this.pair && Math.abs(this.stretch.goal) > 0.06; }
+
   release(id) {
     const c = this.contacts.get(id);
     if (!c || !c.held) return;
     c.held = false;
+    if (this.pair?.ids.includes(id)) { this.pair = null; this.stretch.goal = 0; }
     this.emit('release', c);
   }
 
@@ -156,6 +189,7 @@ export class Squishy {
   /** True when nothing is moving: no contacts, and the body and outline have come to rest. */
   get settled() {
     if (this.contacts.size || Math.abs(this.squash) > 0.002 || Math.abs(this.squashVel) > 0.01) return false;
+    if (Math.abs(this.stretch.amount) > 0.002 || Math.abs(this.stretch.vel) > 0.01) return false;
     if (this.damage.any) return false; // still healing
     if (Math.abs(this.centerVel.x) + Math.abs(this.centerVel.y) > 0.05) return false;
     for (let i = 0; i < this.n; i++) if (Math.abs(this.offsets[i]) > 0.05 || Math.abs(this.velocity[i]) > 0.5) return false;
@@ -191,7 +225,14 @@ export class Squishy {
     const C = 2 * Math.sqrt(K) * Math.min(1.2, f.z * t.z * (f.settleDown ?? 1));
 
     // whole-body squash (this spring is what makes it bounce after release)
-    const squashTarget = Math.min(1.25, total) * f.spread;
+    // two fingers: follows closely while held, then springs back past its shape a few times
+    const s = this.stretch;
+    if (this.pair && ![...this.contacts.values()].some((c) => c.held)) { this.pair = null; s.goal = 0; }
+    const sk = this.pair ? 420 : 190 * t.k, sc = 2 * Math.sqrt(sk) * (this.pair ? 0.9 : 0.15 * (f.settleDown ? 1.35 : 1));
+    s.vel += (sk * (s.goal - s.amount) - sc * s.vel) * dt;
+    s.amount += s.vel * dt;
+
+    const squashTarget = Math.min(1.25, total) * f.spread * (1 - 1.6 * Math.min(0.5, Math.abs(s.amount)));
     this.squashVel += (K * (squashTarget - this.squash) - C * this.squashVel) * dt;
     this.squash += this.squashVel * dt;
 

@@ -115,5 +115,24 @@ export function fillingPieces(solid, type, look) {
     const { points, rand } = cover(solid, 2800, 0.034, 31, { keep });
     return [{ kind: 'crystal', list: points.map((p) => { const s = 0.009 + rand() ** 2 * 0.013; return { ...sink(p, -s * 0.15), size: [s, s * (0.8 + rand() * 0.5), s], turn: rand() * TAU, tint: '#ffffff', tone: rand() }; }) }];
   }
+  if (look.jelly) return [{ kind: INSIDE[type.key] ?? 'gummy', list: floating(solid, type) }];
   return [];
+}
+
+/** What floats in the jelly: soft little shapes that suit the squishy. */
+const INSIDE = { cube: 'block', heart: 'love' };
+
+/** Small shapes spread through the inside of a body, near and far. `home` is where each one drifts around. */
+export function floating(solid, type, count = 20) {
+  const rand = seeded(57), list = [], face = type.face;
+  for (let n = 0; n < 4000 && list.length < count; n++) {
+    const at = [(rand() * 2 - 1) * solid.extent.x, (rand() * 2 - 1) * solid.extent.y, (rand() * 1.5 - 0.62) * solid.look.depth], s = 0.058 + rand() * 0.058;
+    const [x, y, z] = at.map((v) => v / 0.80); // well inside the skin
+    if (solid.field(x, y, z) >= 0) continue;
+    if (face && z > 0 && Math.abs(x) < face.s * 0.6 && Math.abs(y + face.y) < face.s * 0.3) continue; // not behind the face
+    if (list.some((p) => Math.hypot(p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]) < 0.2)) continue;
+    // three tones: a pale one, a deep one, and a pearl
+    list.push({ at, home: at, up: [0, 0, 1], size: [s, s, s], turn: rand() * TAU, tint: null, tone: rand(), pale: [0.6, -0.42, 0.9][list.length % 3], phase: rand() * TAU });
+  }
+  return list;
 }

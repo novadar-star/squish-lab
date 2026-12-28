@@ -516,7 +516,7 @@ function frame(now) {
   // the face reacts to fingers that are pressing now, not to dents still rising after a release
   let held = 0;
   for (const c of squishy.contacts.values()) if (c.held) held = Math.max(held, c.depth);
-  const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer);
+  const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer, squishy.stretch.amount);
   if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
   for (const event of mood.takeEvents()) onQuirk(event);
   const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;

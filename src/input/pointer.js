@@ -10,6 +10,7 @@ import { clamp } from '../core/math.js';
  * @param beforePress  called first on every press (start audio inside the gesture)
  */
 export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {}) {
+  const reach = (e) => squishy.reach?.(id(e), e.clientX, e.clientY);
   const id = (e) => 'pointer' + e.pointerId;
   const pressure = (e) => (e.pointerType === 'pen' && e.pressure ? clamp(e.pressure * 1.4, 0.2, 1) : 1);
 
@@ -20,10 +21,12 @@ export function bindPointerInput(canvas, squishy, toLocal, beforePress = () => {
     canvas.setPointerCapture(e.pointerId);
     const [x, y, spot] = at;
     squishy.press(id(e), x, y, pressure(e), undefined, spot);
+    reach(e);
     e.preventDefault();
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!squishy.isHeld(id(e))) return;
+    reach(e); // two fingers may pull well past the edge
     const [x, y, spot] = toLocal(e.clientX, e.clientY);
     if (spot === null) return; // slid off the edge: the dent stays where it last was
     squishy.move(id(e), x, y, e.pointerType === 'pen' ? pressure(e) : null, undefined, spot);

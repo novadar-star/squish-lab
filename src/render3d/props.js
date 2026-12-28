@@ -15,7 +15,7 @@ const PROPS = {
   donut: () => dish(-1.0, 0.86, sprinkles),
   paw: () => yarn(-0.98, 0.62),
   berry: () => dish(-0.98, 0.80, cream),
-  cube: () => tinyDie(-0.98, 0.72),
+  cube: () => tinyDie(-1.06, 0.90),
   heart: () => envelope(-0.92, 0.80),
 };
 

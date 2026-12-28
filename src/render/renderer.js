@@ -138,6 +138,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
     this.shown = squishy;
+    squishy.stretchy = false;
     squishy.shell = null; // the 3D look puts it back when there's wax
     this.real = !!this.studio && !this.studio.lost && !look.toon;
     if (this.real) { this.#drawReal(squishy, look, time, hands, accent); return; }
@@ -192,13 +193,22 @@ export class Renderer {
     else if (average > HOPELESS_FRAME) { this.studio = null; this.cleared = true; }
   }
 
+  /** A long stretch would leave a narrow screen, so the camera moves back just enough. */
+  #stepBack({ stretch: { amount, angle }, extent, R }) {
+    if (Math.abs(amount) < 0.01) return 1;
+    const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle)), long = Math.exp(amount), thin = Math.exp(-amount * 0.75);
+    const wide = extent.x * Math.hypot(c * long, s * thin) * R * 1.12, tall = extent.y * Math.hypot(s * long, c * thin) * R;
+    return Math.max(0.72, Math.min(1, (this.width / 2 - 6) / wide, this.space[1] / (tall * 1.3)));
+  }
+
   #drawReal(squishy, look, time, hands, accent) {
     const { ctx, width, height } = this, { type, filling, R } = squishy;
     squishy.still = look.still;
+    squishy.stretchy = true;
     const image = this.studio.stage({
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
-      view: { width, height, center: this.center, unit: this.radius }, orbit: this.orbit,
+      view: { width, height, center: this.center, unit: this.radius, zoom: this.#stepBack(squishy) }, orbit: this.orbit,
       density: this.dpr * (this.sharp ? 1 : this.quality),
     });
     ctx.imageSmoothingQuality = 'high';

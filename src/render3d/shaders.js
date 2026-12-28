@@ -49,6 +49,17 @@ vec2 outlineAt(vec2 p) {
   float a = atan(-p.y, p.x) / 6.2831853 * 256. + 256., i = floor(a);
   return mix(texelFetch(uOutline, ivec2(int(i) & 255, 0), 0).rg, texelFetch(uOutline, ivec2((int(i) + 1) & 255, 0), 0).rg, a - i);
 }
+uniform vec4 uStretch;                      // the way two fingers pull it (in the body's own directions), and how much
+/* longer one way, thinner the others, so it keeps its volume; most of the change is in the middle */
+vec3 pulled(vec3 q) {
+  float s = uStretch.w, t = dot(q, uStretch.xyz), m = 1. - smoothstep(0., 1.1, abs(t));
+  if (abs(s) < .001) return q;
+  float along = exp(s), across = exp(-s * (.5 + .34 * (m - .45)));
+  vec3 a = uStretch.xyz * t, b = q - a;
+  float c = dot(uStretch.xyz, uGround.xyz), tall = sqrt(c * c * along * along + (1. - c * c) * exp(-s));
+  // it keeps standing on the tray while it gets taller or lower
+  return a * along + b * across + uGround.xyz * uGround.w * (tall - 1.);
+}
 vec3 deform(vec3 p, vec3 n) {
   vec2 o = outlineAt(p.xy);
   // the edge gives only a touch near a finger; the dent itself does the rest
@@ -77,6 +88,7 @@ vec3 deform(vec3 p, vec3 n) {
     // the thin inside wall of a ring creases less, or it would poke into the hole
     q += n * uCrush * broken * mix(1., smoothstep(uHole, uHole + .28, rr), step(.01, uHole)) * (fold * .34 + fine * .11);
   }
+  q = pulled(q);
   // it widens as it flattens, standing on the tray
   float up = dot(q, uGround.xyz);
   vec3 flat3 = q - uGround.xyz * up;
@@ -134,6 +146,7 @@ uniform vec4 uFaceBox;       // center x, y, half size, on/off
 uniform vec4 uLook;          // sheen, grain, pore size, glow
 uniform vec4 uFill;          // plates, gel, jelly, crystals
 uniform float uTime, uDecalRough;
+uniform vec4 uStretch;
 ${NOISE}${SHARED}
 uniform highp sampler3D uPeel;   // 1 where the wax shell is gone
 uniform float uWorn;             // 0 while the shell is whole
@@ -266,25 +279,14 @@ if (uFill.y > .5) {
 }
 if (uFill.z > .5) {
   // jelly: light pools at the bottom, color gathers at the thick edges
-  body = mix(pow(body, vec3(1.9)), body, smoothstep(.05, .75, nvw));
-  // bubbles hanging at different depths, shifted by the view so they sit inside
-  vec3 vdir = normalize(vViewPosition);
-  for (int k = 0; k < 3; k++) {
-    float layer = float(k);
-    vec2 bp = (vRest.xy - vdir.xy * (.10 + .14 * layer)) * (3.2 + 1.7 * layer) + layer * 7.7;
-    vec2 ci = floor(bp), rnd = h22(ci + 3.);
-    float br = .10 + .20 * rnd.x, bd = length(fract(bp) - .5 - (rnd - .5) * .35);
-    float on = step(.52, h22(ci + 40.).y) * smoothstep(1., .7, length(vRest.xy) / 1.05);
-    float ring = smoothstep(br, br - .05, bd) * smoothstep(br - .16, br - .02, bd);
-    float core = smoothstep(br, br - .04, bd);
-    body = mix(body, body * 1.25 + .10, core * on * (.35 - .08 * layer));
-    body += ring * on * (.28 - .07 * layer);
-    vec2 glint = fract(bp) - .5 - (rnd - .5) * .35 - vec2(-.35, .4) * br;
-    body += smoothstep(br * .28, br * .10, length(glint)) * on * .55;
-  }
+  body = mix(pow(body, vec3(1.9)), pow(body, vec3(1.15)), smoothstep(.05, .75, nvw));
 }
 if (uFaceBox.w > .5 && vRest.z > 0.) {
-  vec2 fu = (vRest.xy - uFaceBox.xy) / uFaceBox.z * .5 + .5;
+  vec2 fd = vRest.xy - uFaceBox.xy, fa = uStretch.xy;
+  // the face gives with the body only a little, so it stays readable
+  float ft = dot(fd, fa);
+  fd = (fa * ft * exp(uStretch.w * .65) + (fd - fa * ft) * exp(-uStretch.w * .4));
+  vec2 fu = fd / uFaceBox.z * .5 + .5;
   if (fu.x > 0. && fu.y > 0. && fu.x < 1. && fu.y < 1.) {
     vec4 face = texture2D(uFace, fu);
     gFace = face.a;
@@ -292,6 +294,13 @@ if (uFaceBox.w > .5 && vRest.z > 0.) {
   }
 }
 diffuseColor.rgb = clamp(body, 0., 1.);
+if (uFill.z > .5) {
+  // clear in the middle, deeper toward the edges, where there's more jelly to look through
+  float clear = smoothstep(.12, .85, nvw);
+  diffuseColor.a = mix(.90, .46, clear);
+  diffuseColor.a = max(diffuseColor.a, max(gFace, decal.a * .82));
+  diffuseColor.a = mix(diffuseColor.a, .9, .5 * smoothstep(.3, 1.2, press));
+}
 `;
 
 export const SKIN_ROUGH = /* glsl */`
@@ -400,6 +409,7 @@ const LIT = /* glsl */`
 uniform sampler2D uLight;
 uniform vec4 uMap;
 uniform vec3 uWindow, uBody, uShade, uEye;
+uniform float uThrough;   // how much light passes through the body and lands colored on the tray
 /* a rounded rectangle: below 0 inside */
 float rect(vec2 p, vec2 half2, float r) { vec2 q = abs(p) - half2 + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine, float own) {
@@ -407,6 +417,9 @@ vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine, float own) {
   vec3 k = all(greaterThan(uv, vec2(.004))) && all(lessThan(uv, vec2(.996))) ? texture2D(uLight, uv).rgb : vec3(1., 1., 0.);
   // things standing up are above the shadow lying under them
   k = mix(k, vec3(1., 1., k.b * .5), max(smoothstep(.03, .3, at.y) * .8, own * .75));
+  float dim = (1. - k.r) * uThrough;
+  k.rg = mix(k.rg, vec2(1.), uThrough * vec2(.62, .5));
+  base *= mix(vec3(1.), uBody * 1.12, dim * .55);
   float key = max(dot(n, uWindow), 0.) * k.r, sky = .5 + .5 * n.y;
   vec3 room = mix(vec3(.54, .47, .48), vec3(.62, .60, .61), sky) * open;
   // shade takes the color of the bench and of whatever is standing there, never grey

@@ -159,6 +159,9 @@ export class HandTracker {
     const { width, height } = this.viewport();
     hand.x += ((1 - px - 0.5) * width * 1.4 - hand.x) * 0.45;
     hand.y += ((py - 0.5) * height * 1.4 - hand.y) * 0.45;
+    // where the fist really is, even past the edge of the squishy (for pulling with two)
+    const real = [(1 - px - 0.5) * width * 1.4, (py - 0.5) * height * 1.4];
+    hand.reach = hand.reach && hand.seen ? hand.reach.map((v, i) => v + (real[i] - v) * 0.45) : real;
     [hand.x, hand.y] = this.squishy.clampToBody(hand.x, hand.y);
     hand.seen = true;
     hand.lastSeen = now;
@@ -167,6 +170,7 @@ export class HandTracker {
     if (hand.grip > (this.squishy.isHeld(id) ? GRIP_OFF : GRIP_ON)) {
       if (this.squishy.isHeld(id)) this.squishy.move(id, hand.x, hand.y, pressure, now);
       else this.squishy.press(id, hand.x, hand.y, pressure, now);
+      this.squishy.reach(id, ...hand.reach, now); // two fists pull it apart or push it together
     } else {
       this.squishy.release(id);
     }

@@ -25,7 +25,7 @@ export class Bench {
     this.uniforms = {
       uLight: { value: null }, uMap: { value: new T.Vector4(...MAP) },
       uWindow: { value: new T.Vector3(wx / l, wy / l, wz / l) }, uEye: { value: new T.Vector3() },
-      uBody: { value: new T.Color() }, uShade: { value: linear(COLORS.shade) },
+      uBody: { value: new T.Color() }, uShade: { value: linear(COLORS.shade) }, uThrough: { value: 0 },
     };
     const lit = (o) => new T.ShaderMaterial({ ...o, uniforms: { ...o.uniforms, ...this.uniforms } });
 
