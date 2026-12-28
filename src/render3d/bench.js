@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three/three.js';
 import { COLORS, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
+import { propFor } from './props.js';
 import * as glsl from './shaders.js';
 
 /**
@@ -38,7 +39,8 @@ export class Bench {
       },
     }));
     this.top.position.set(0, -TRAY.thick, WALL_Z + 7);
-    this.solid = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, uniforms: {} });
+    this.solid = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 0 } } });
+    this.propLook = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 1 } } });
     this.tray = new T.Mesh(tray(), this.solid);
     this.group.add(this.wall, this.top, this.tray);
     this.group.traverse((m) => { m.frustumCulled = false; });
@@ -72,6 +74,22 @@ export class Bench {
     this.soften = pass(glsl.SOFTEN, { uAlong: { value: along.texture }, uDown: { value: down.texture }, uMap: this.uniforms.uMap, uTaps: { value: taps } });
     this.smooth = pass(glsl.SMOOTH, { uFrom: { value: rough.texture }, uStep: { value: new T.Vector2(1.3 / size, 1.3 / size) } });
     this.uniforms.uLight.value = light.texture;
+  }
+
+  /** Puts out the one small thing that belongs with a squishy (and what it leans on). */
+  setProp(key) {
+    if (this.propKey === key) return;
+    this.propKey = key;
+    this.props ??= new Map();
+    if (!this.props.has(key)) this.props.set(key, propFor(key));
+    const g = this.props.get(key);
+    if (!this.prop) {
+      this.prop = new T.Mesh(g ?? undefined, this.propLook); this.propShadow = new T.Mesh(g ?? undefined, this.plainCaster);
+      this.prop.frustumCulled = this.propShadow.frustumCulled = false;
+      this.group.add(this.prop); this.casters.add(this.propShadow);
+    }
+    this.prop.visible = this.propShadow.visible = !!g;
+    if (g) this.prop.geometry = this.propShadow.geometry = g;
   }
 
   /** Draws the shadow of the body as it is right now. `rig` holds its place on the tray. */

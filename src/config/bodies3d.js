@@ -8,16 +8,22 @@
  *   grain  – strength of the fine surface texture
  *   pores  – size of that texture (higher = finer)
  *   glow   – how much light seems to pass through the body
+ *
+ * How it rests on the tray (all optional)
+ *   lean   – tipped back onto its back or side, in radians
+ *   turn   – turned to the side, in radians
+ *   base   – extra flattening where it sits
+ *   back   – moved away from you, in stage units
  */
 export const BODY3D = {
   mochi:  { depth: 0.80, round: 0.50, sheen: 0.55, grain: 0.55, pores: 46, glow: 0.30 },
   butter: { depth: 0.62, round: 0.24, sheen: 0.10, grain: 0.40, pores: 34, glow: 0.22 },
-  bun:    { depth: 0.80, round: 0.46, sheen: 0.10, grain: 1.00, pores: 30, glow: 0.10 },
-  donut:  { depth: 0.40, round: 0.50, sheen: 0.05, grain: 0.90, pores: 40, glow: 0.14 },
-  paw:    { depth: 0.66, round: 0.44, sheen: 0.60, grain: 0.60, pores: 50, glow: 0.24 },
-  berry:  { depth: 0.80, round: 0.50, sheen: 0.00, grain: 0.35, pores: 24, glow: 0.26 },
-  cube:   { depth: 0.80, round: 0.20, sheen: 0.10, grain: 0.35, pores: 44, glow: 0.26 },
-  heart:  { depth: 0.66, round: 0.50, sheen: 0.20, grain: 0.35, pores: 44, glow: 0.28 },
+  bun:    { depth: 0.80, round: 0.46, sheen: 0.10, grain: 1.00, pores: 30, glow: 0.10, lean: 0.24, base: 0.10 },
+  donut:  { depth: 0.40, round: 0.50, sheen: 0.05, grain: 0.90, pores: 40, glow: 0.14, lean: 1.02, back: 0.16 },
+  paw:    { depth: 0.66, round: 0.44, sheen: 0.60, grain: 0.60, pores: 50, glow: 0.24, lean: 0.38, base: 0.04 },
+  berry:  { depth: 0.80, round: 0.50, sheen: 0.00, grain: 0.35, pores: 24, glow: 0.26, lean: 0.98, turn: 0.32, back: 0.08 },
+  cube:   { depth: 0.80, round: 0.20, sheen: 0.10, grain: 0.35, pores: 44, glow: 0.26, turn: 0.42 },
+  heart:  { depth: 0.66, round: 0.50, sheen: 0.20, grain: 0.35, pores: 44, glow: 0.28, lean: 1.2, back: 0.22 },
 };
 
 /**

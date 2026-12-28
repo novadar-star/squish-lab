@@ -112,3 +112,14 @@ test('beads and crystals cover the top as well as the front', () => {
     assert.ok(list.filter((p) => p.up[1] > 0.8).length > 60, `${key} ${filling}`);
   }
 });
+
+test('every squishy has a small prop on the tray, off to the side and low', async () => {
+  const { propFor } = await import('../src/render3d/props.js'), { TRAY } = await import('../src/config/stage3d.js');
+  for (const key of Object.keys(SQUISHIES)) {
+    const p = propFor(key).getAttribute('position').array;
+    for (let i = 0; i < p.length; i += 3) {
+      assert.ok(Math.abs(p[i]) < TRAY.x && Math.abs(p[i + 2]) < TRAY.z, `${key} stays on the tray`);
+      assert.ok(p[i + 1] > -0.02 && p[i + 1] < 0.6, `${key} sits on the tray: ${p[i + 1]}`);
+    }
+  }
+});

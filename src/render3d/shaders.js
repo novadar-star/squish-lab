@@ -203,6 +203,17 @@ body *= 1. - pore * .10 * uLook.y * dry * (.4 + press);
 #ifdef DECO_BUN
   gHeight += ridge(vRest * 5.) * .010;
 #endif
+#ifdef DECO_CUBE
+  // the other faces have pips too: one on top, two and three on the sides
+  if (max(vRest.y, abs(vRest.x)) > .8) {
+    vec2 f = vRest.y > abs(vRest.x) ? vRest.xz : vec2(vRest.z, vRest.y), a = vec2(.36);
+    float d = length(f);
+    if (vRest.y <= abs(vRest.x)) { d = min(length(f - a), length(f + a)); if (vRest.x < 0.) d = min(d, length(f)); }
+    float pip = 1. - smoothstep(.115, .135, d);
+    body = mix(body, pow(body, vec3(2.2)) * .62, pip);
+    gHeight -= .05 * (1. - smoothstep(.03, .15, d));
+  }
+#endif
 body = mix(body, decal.rgb, decal.a);
 if (uFill.x > .5) {
   // wax: a thin pale shell that snaps into plates. Few big plates first, then smaller ones.
@@ -374,11 +385,11 @@ uniform vec4 uMap;
 uniform vec3 uWindow, uBody, uShade, uEye;
 /* a rounded rectangle: below 0 inside */
 float rect(vec2 p, vec2 half2, float r) { vec2 q = abs(p) - half2 + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
-vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine) {
+vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine, float own) {
   vec2 uv = (at.xz + (at.y > .02 ? uWindow.xz / uWindow.y * -at.y : vec2(0.)) - uMap.xy) / uMap.z * .5 + .5;
   vec3 k = all(greaterThan(uv, vec2(.004))) && all(lessThan(uv, vec2(.996))) ? texture2D(uLight, uv).rgb : vec3(1., 1., 0.);
   // things standing up are above the shadow lying under them
-  k = mix(k, vec3(1., 1., k.b * .5), smoothstep(.03, .3, at.y) * .8);
+  k = mix(k, vec3(1., 1., k.b * .5), max(smoothstep(.03, .3, at.y) * .8, own * .75));
   float key = max(dot(n, uWindow), 0.) * k.r, sky = .5 + .5 * n.y;
   vec3 room = mix(vec3(.54, .47, .48), vec3(.62, .60, .61), sky) * open;
   // shade takes the color of the bench and of whatever is standing there, never grey
@@ -387,6 +398,7 @@ vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine) {
   vec3 c = base * (room + vec3(.50, .475, .44) * key) + base * uBody * k.b * .20 * k.g;
   c = mix(c * mix(vec3(1.), tone + .30, .55), c, k.r);
   vec3 h = normalize(uWindow + normalize(uEye - at));
+  c *= 1. + .16 * own;
   return c + shine * pow(max(dot(n, h), 0.), 60.) * k.r;
 }
 `;
@@ -410,7 +422,7 @@ void main() {
   base = mix(base, uGrout, grout * .85);
   float d = rect(vAt.xz, uTray.xy, uTray.z), cast2 = rect(vAt.xz - vec2(.05, .02), uTray.xy, uTray.z);
   float open = 1. - .34 * exp(-max(d, 0.) * 11.) - .16 * exp(-max(d, 0.) * 2.6);
-  vec3 c = lit(base, vec3(0., 1., 0.), vAt, open, 0.);
+  vec3 c = lit(base, vec3(0., 1., 0.), vAt, open, 0., 0.);
   c *= mix(vec3(.88, .80, .82), vec3(1.), smoothstep(-.02, .075, cast2));
   // light pools near the window side and falls away, and the far edge melts into the wall
   c *= mix(vec3(.93, .895, .90), vec3(1.035), smoothstep(4.2, .4, length((vAt.xz - vec2(-.7, -.3)) * vec2(.9, 1.))));
@@ -423,9 +435,12 @@ export const PROP_VERTEX = 'attribute vec3 aColor; attribute float aShine; varyi
 export const PROP = /* glsl */`
 varying vec3 vAt, vN, vColor;
 varying float vShine;
+uniform float uOwn;       // 1 for props: they would otherwise darken themselves with their own shadow
 ${LIT}
 void main() {
-  gl_FragColor = vec4(lit(vColor, normalize(vN), vAt, 1., vShine), 1.);
+  vec3 n = normalize(vN);
+  if (dot(n, uEye - vAt) < 0.) n = -n;
+  gl_FragColor = vec4(lit(vColor, n, vAt, 1., vShine, uOwn), 1.);
   #include <colorspace_fragment>
 }
 `;

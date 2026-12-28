@@ -123,10 +123,11 @@ export class Studio {
   stage({ view, orbit = [0, 0], density, ...look }) {
     const { state } = look, u = this.uniforms, body = this.#dress(look), ground = body.ground, k = state.R / view.unit, sq = state.squash;
     u.uGround.value.set(...ground);
-    u.uSettle.value.set(0.085 + 0.05 * Math.max(0, sq), 1);
-    this.rig.rotation.set(-(body.solid.look.lean ?? 0), 0, 0);
+    const { lean = 0, turn = 0, base = 0, back = 0 } = body.solid.look;
+    u.uSettle.value.set(0.085 + base + 0.05 * Math.max(0, sq), 1);
+    this.rig.rotation.set(-lean, turn, 0, 'YXZ');
     this.rig.scale.setScalar(k);
-    this.rig.position.set(state.center.x / view.unit, ground[3] * k, (state.center.y / view.unit) * 0.4);
+    this.rig.position.set(state.center.x / view.unit, ground[3] * k, (state.center.y / view.unit) * 0.4 - back);
     this.rig.updateMatrixWorld(true);
 
     const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit } = view, cam = this.camera;
@@ -149,6 +150,7 @@ export class Studio {
     this.#size(Math.max(16, Math.round(w * density)), Math.max(16, Math.round(h * density)));
     this.bench.group.visible = true;
     this.bench.uniforms.uEye.value.copy(cam.position);
+    this.bench.setProp(look.key);
     this.bench.castShadow(this.gl, body.shadow, this.rig, this.tint.set(look.color));
     this.gl.render(this.scene, cam);
     return this.canvas;
