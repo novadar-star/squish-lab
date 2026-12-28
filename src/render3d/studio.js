@@ -6,10 +6,12 @@ import { FILLING3D } from '../config/bodies3d.js';
 import { shade } from '../render/color.js';
 import { drawExpression } from '../render/expression.js';
 import { solidFor } from './solid.js';
-import { bodyPieces, fillingPieces } from './pieces.js';
+import { bodyPieces, cover, fillingPieces } from './pieces.js';
 import { paintDecal } from './decals.js';
 import * as glsl from './shaders.js';
 import { Bench } from './bench.js';
+import { Loose } from './loose.js';
+import { Coat } from '../core/coat.js';
 import { CAMERA } from '../config/stage3d.js';
 
 /**
@@ -21,6 +23,8 @@ const PORTRAIT_TILT = 0.2;         // portraits are seen slightly from above
 const DISTANCE = 9;                // camera distance in R; far enough to keep shapes honest
 const DENT = 0.5;                  // how far a full press goes in, in R (see `deform` in shaders.js)
 const WIDEN = 0.12, FLATTEN = 0.07; // how much the whole body spreads and sinks when squashed
+// how often a crunch sends a piece flying: wax sheds a lot, sugar and beads only a few per press
+const SHED = { flake: 0.42, crystals: 0.075, beads: 0.034 };
 const FACE_HALF = 0.62;            // half of the face texture's reach, times the face size
 const OUTLINE_RES = 256;
 const DECAL_RES = 2048, FACE_RES = 640;
@@ -63,6 +67,10 @@ export class Studio {
     const field = this.damageTexture = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
     Object.assign(field, { format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, unpackAlignment: 1, needsUpdate: true });
     this.uniforms.uDamage.value = this.damageTexture;
+    this.peel = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
+    Object.assign(this.peel, { format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, unpackAlignment: 1, needsUpdate: true });
+    Object.assign(this.uniforms, { uPeel: { value: this.peel }, uWorn: { value: 0 } });
+    this.loose = new Loose();
     this.damageSeen = -1;
     this.tint = new T.Color();
 
@@ -143,6 +151,7 @@ export class Studio {
     cam.updateMatrixWorld(true);
     this.lens = {
       w, h, squash: look.filling.spread, soft: u.uSoft.value, solid: body.solid, ground, scale: u.uScale.value.clone(), sink: u.uSettle.value.x,
+      unit: view.unit, turned: new T.Matrix4().extractRotation(this.rig.matrixWorld),
       rig: this.rig.matrixWorld.clone(), back: this.rig.matrixWorld.clone().invert(), eye: cam.position.clone(), toScreen: cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse),
     };
     this.lens.fromScreen = this.lens.toScreen.clone().invert();
@@ -151,6 +160,8 @@ export class Studio {
     this.bench.group.visible = true;
     this.bench.uniforms.uEye.value.copy(cam.position);
     this.bench.setProp(look.key);
+    this.#keepLoose(look);
+    this.bench.setLoose(this.loose);
     this.bench.castShadow(this.gl, body.shadow, this.rig, this.tint.set(look.color));
     this.gl.render(this.scene, cam);
     return this.canvas;
@@ -190,6 +201,73 @@ export class Studio {
     const q = at.map((v, i) => v - n[i] * DENT * soft);
     const up = q[0] * gx + q[1] * gy + q[2] * gz, wide = 1 + WIDEN * squash, high = (up + low) * (1 - FLATTEN * squash) - low;
     return [gx, gy, gz].map((g, i) => (q[i] - up * g) * wide + g * high);
+  }
+
+  // ---- pieces that break off ----
+
+  /** Moves the loose pieces along, and starts over with a clean tray for another squishy or filling. */
+  #keepLoose({ key, fillingKey, state, time }) {
+    const id = `${key}|${fillingKey}`, dt = Math.min(0.05, Math.max(0, time - (this.looseTime ?? time)));
+    this.looseTime = time;
+    if (this.looseFor !== id) { this.looseFor = id; this.loose.clear(); this.coat = null; }
+    this.loose.still = !!state.still;
+    this.loose.step(dt, this.#out, state.anyHeld);
+  }
+
+  /** The way out for a stage point that's inside the body, or null when it's clear of it. */
+  #out = (at) => {
+    const l = this.lens;
+    if (!l) return null;
+    const p = new T.Vector3(...at).applyMatrix4(l.back), wide = l.scale.r * 1.02, [x, y, z] = [p.x / wide, p.y / wide, p.z / wide];
+    if (Math.abs(x) > 1.7 || Math.abs(y) > 1.4 || Math.abs(z) > 1 || l.solid.field(x, y, z) >= 0) return null;
+    const o = new T.Vector3(...l.solid.outward(x, y, z)).applyMatrix4(l.turned);
+    return [o.x, o.y, o.z];
+  };
+
+  /** The wax shell of the squishy on the bench, made the first time it's needed. */
+  #coatFor(body) {
+    this.coat ??= new Coat(cover(body.solid, 420, 0.075, 77, { keep: (at, up) => up[2] * 0.8 + up[1] * 0.6 > -0.1 }).points);
+    return this.coat;
+  }
+
+  /** One crunch under the finger: more and bigger pieces the harder it was. */
+  shed(state, intensity) {
+    const c = state.active, l = this.lens, body = this.bodies.get(state.type.key), look = FILLING3D[state.filling.key];
+    if (!l || !c?.spot || !body) return;
+    const rate = SHED[look.plates ? 'flake' : look.bits] ?? 0;
+    if (Math.random() > rate * (0.4 + intensity)) return;
+    const k = state.R / l.unit, tint = new T.Color(state.look3d?.color ?? '#fff');
+    const drop = (kind, shape, { at, up }, size, color, home) => {
+      const p = new T.Vector3(...at.map((v, i) => v + up[i] * 0.04)).applyMatrix4(l.rig), out = new T.Vector3(...up).applyMatrix4(l.turned);
+      this.loose.add({ kind, shape, at: [p.x, Math.max(0.05, p.y), p.z], out: [out.x, out.y, out.z], speed: 0.7 + intensity * 0.8, size: size.map((v) => v * k), tint: color, home }, this.#out);
+    };
+    if (look.plates) {
+      const chip = state.shell?.chip(c.spot.at);
+      if (!chip) return;
+      const pale = tint.clone().lerp(new T.Color(1, 1, 1), 0.42), color = [pale.r, pale.g, pale.b];
+      // one real flake, and a crumb or two
+      for (let i = 0, n = 1 + Math.round(Math.random() * 0.8 + intensity * 0.6); i < n; i++) {
+        const s = i ? 0.028 + Math.random() * 0.03 : 0.08 + Math.random() * 0.06;
+        drop('flake', Math.floor(Math.random() * 3), chip, [s, s * (0.75 + Math.random() * 0.4), 0.011], color);
+      }
+      return;
+    }
+    // a bead or crystal that sat near the finger leaves its place, and returns to it once it's recycled
+    const mesh = body.byFilling.get(state.filling.key)?.[0];
+    if (!mesh) return;
+    const { list } = mesh.userData, sizes = mesh.geometry.getAttribute('aSize');
+    let best = -1, bestAt = 0.42;
+    for (let tries = 0; tries < 90; tries++) {
+      const i = Math.floor(Math.random() * list.length), p = list[i];
+      if (!sizes.array[i * 3]) continue;
+      const d = Math.hypot(p.at[0] - c.spot.at[0], p.at[1] - c.spot.at[1], p.at[2] - c.spot.at[2]);
+      if (d < bestAt) { best = i; bestAt = d; }
+    }
+    if (best < 0) return;
+    const p = list[best], put = (size) => { sizes.array.set(size, best * 3); sizes.needsUpdate = true; };
+    put([0, 0, 0]);
+    if (look.bits === 'beads') { const v = 0.86 + p.tone * 0.3; drop('bead', 4, p, p.size, [tint.r * v, tint.g * v, tint.b * v].map((x) => Math.min(1, x + (p.tone > 0.7 ? 0.16 : 0))), () => put(p.size)); }
+    else { const s = 0.016 + Math.random() * 0.014; drop('crystal', 3, p, [s, s, s], [1, 0.985, 0.97], () => put(p.size)); }
   }
 
   /** Undoes the overall squash, so a finger on a flattened body finds the right resting spot. */
@@ -232,8 +310,14 @@ export class Studio {
     u.uFill.value.set(fill.plates ?? 0, fill.gel ?? 0, fill.jelly ?? 0, fill.bits === 'crystals' ? 1 : 0);
     u.uDecalRough.value = { paw: 0.34, donut: 0.16, butter: 0.72, cube: 0.3, bun: 0.5 }[type.deco] ?? mat.roughness;
     u.uHole.value = body.solid.hole;
-    u.uCrush.value = filling.crush ?? 0;
-    u.uSoft.value = filling.soft * (type.soft ?? 1);
+    u.uCrush.value = (filling.crush ?? 0) * (state?.crispness ?? 1);
+    // the wax shell: only the squishy on the bench can lose it
+    const shell = state && fill.plates ? this.#coatFor(body) : null;
+    if (state) { state.shell = shell; state.look3d = { color }; }
+    u.uWorn.value = shell && shell.left < 1 ? 1 : 0;
+    if (u.uWorn.value && this.peelSeen !== shell.version) { this.peelSeen = shell.version; this.peel.image.data = shell.bytes; this.peel.needsUpdate = true; }
+    // bare, the body is softer than its shell
+    u.uSoft.value = filling.soft * (type.soft ?? 1) * (shell ? 1.25 - 0.25 * shell.left : 1);
     u.uTime.value = time;
 
     const paintKey = `${type.deco}|${color}`;
@@ -333,6 +417,7 @@ export class Studio {
       put('aTint', 3, (p) => { if (!p.tint) return [-1, p.tone, 0]; c.set(p.tint); return [c.r, c.g, c.b]; });
       const mesh = new T.Mesh(g, this.pieceMaterials[kind]);
       mesh.frustumCulled = false;
+      mesh.userData.list = list;
       return mesh;
     });
   }

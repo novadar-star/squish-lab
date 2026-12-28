@@ -39,6 +39,7 @@ export class Squishy {
     this.wear = { coat: 1, skin: 1 };     // filling coat and body surface (glaze/crust), 1 = fresh
     this.cracks = [];
     this.damage = new Damage();           // where a crunchy surface has been crushed (realistic look)
+    this.shell = null;                    // the wax still on it (core/coat.js), set by the 3D look only
     this.surface = null;                  // (x, y) → 3D spot, set once the 3D look has loaded
     this.listeners = { press: [], release: [] };
     this.setType(type);
@@ -77,6 +78,9 @@ export class Squishy {
     this.cracks = [];
     this.damage.clear();
   }
+
+  /** 1 while the coat is whole; without its wax the body is soft and hardly crumples. */
+  get crispness() { return this.shell ? 0.3 + 0.7 * this.shell.left : 1; }
 
   jiggle(amount) {
     for (let i = 0; i < this.n; i++) this.velocity[i] += rnd(-amount, amount);
@@ -259,7 +263,7 @@ export class Squishy {
     this.restTime += dt;
     if (this.restTime < HEAL_DELAY) return;
     const k = 1 - Math.exp(-dt * HEAL_RATE);
-    this.wear.coat += (1 - this.wear.coat) * k;
+    if (!this.shell) this.wear.coat += (1 - this.wear.coat) * k; // a real shell only comes back with a new coat
     this.wear.skin += (1 - this.wear.skin) * k;
   }
 
@@ -267,7 +271,7 @@ export class Squishy {
   #crumble(dt) {
     this.crumbleTime = (this.crumbleTime ?? 0) + dt;
     if (this.crumbleTime < 1 / 32) return;
-    this.damage.step(this.contacts.values(), this.R, this.filling.crush ?? 0, this.restTime > HEAL_DELAY, this.crumbleTime);
+    this.damage.step(this.contacts.values(), this.R, (this.filling.crush ?? 0) * this.crispness, this.restTime > HEAL_DELAY, this.crumbleTime);
     this.crumbleTime = 0;
   }
 

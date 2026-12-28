@@ -57,7 +57,8 @@ const audio = new AudioEngine();
 audio.setMuted(settings.muted);
 audio.setBody(squishy.type);
 const sound = new SoundDriver(audio, squishy, {
-  onCrunch: (i) => {
+  onCrunch: (i, coat) => {
+    if (coat) renderer.shed(squishy, i); // pieces break off with the sound
     if (settings.haptics) buzz(i);
     if (squishy.filling.crush && !REDUCED.matches) squishy.jolt(i * squishy.filling.crush); // you see each crunch, not just hear it
   },
@@ -196,6 +197,15 @@ function syncLabels() {
   $('face-toggle').closest('.row').hidden = !squishy.type.face;
   syncCharacter();
 }
+
+// ---- a fresh layer of wax ----
+$('new-coat').addEventListener('click', () => {
+  startAudio();
+  uiClick(true);
+  squishy.shell?.renew();
+  squishy.refreshSurface();
+  renderer.studio?.loose.clear();
+});
 
 // ---- pickers ----
 const typeList = $('squishy-picker'), fillingList = $('filling-picker'), swatchList = $('swatches');
@@ -517,6 +527,8 @@ function frame(now) {
     const place = renderer.real ? 'bench' : 'paper';
     if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
+  const worn = !!squishy.shell && squishy.shell.left < 0.985;
+  if ($('new-coat').hidden === worn) $('new-coat').hidden = !worn;
   record.frame(stageInfo());
 
   hud.squish(squishy.squash);

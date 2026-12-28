@@ -135,7 +135,9 @@ uniform vec4 uLook;          // sheen, grain, pore size, glow
 uniform vec4 uFill;          // plates, gel, jelly, crystals
 uniform float uTime, uDecalRough;
 ${NOISE}${SHARED}
-float gHeight, gOcc, gCrack, gFace;
+uniform highp sampler3D uPeel;   // 1 where the wax shell is gone
+uniform float uWorn;             // 0 while the shell is whole
+float gHeight, gOcc, gCrack, gFace, gBare;
 vec2 gLean;
 uniform vec2 uSettle;
 uniform vec3 uBounce;        // light coming back up off the tray
@@ -178,6 +180,8 @@ float broken = damageAt(vRest), nvw = clamp(dot(normalize(vNormal), normalize(vV
 gHeight = 0.; gCrack = 0.; gFace = 0.; gLean = vec2(0.);
 gOcc = 1. - .42 * smoothstep(.1, 1.1, press);
 vec2 uv = vRest.xy * .25 + .5;
+// the wax that has already broken off; only read by the wax branch below
+gBare = 0.;
 vec4 decal = vRest.z > -.25 ? texture2D(uDecal, uv) : vec4(0.);
 decal.rgb = painted(decal);
 // skin tone drifts a little, the way real foam and dough do
@@ -219,8 +223,10 @@ if (uFill.x > .5) {
   // wax: a thin pale shell that snaps into plates. Few big plates first, then smaller ones.
   vec2 w = unroll(vRest) + .05 * vec2(noise3(vRest * 6.), noise3(vRest * 6. + 20.));
   float px = length(fwidth(w));
-  body = mix(body, vec3(1.), .10);
-  if (broken > .015) {   // whole wax skips all of this
+  vec3 bare = pow(body, vec3(1.22));
+  body = mix(body, vec3(1.), .34);   // the shell is thin and pale
+  float peel = uWorn > .5 ? texture(uPeel, vRest / 3. + .5).r : 0.;
+  if (max(broken, peel) > .015) {   // whole wax skips all of this
   vec4 big = cells(w * 4.6), small = cells(w * 10.5 + 5.);
   // every edge gives way at its own moment, so the break spreads unevenly
   float open1 = smoothstep(.06 + .34 * big.w, .34 + .50 * big.w, broken), open2 = smoothstep(.34 + .5 * small.w, .62 + .5 * small.w, broken);
@@ -240,6 +246,17 @@ if (uFill.x > .5) {
   gLean = (big.yz - .5) * broke * .62 + (small.yz - .5) * smoothstep(.45, 1., broken) * .5;
   gHeight -= gCrack * .012;
   gOcc *= 1. - .35 * gCrack;
+  if (peel > .015) {
+    // flakes break along the cracks, so each cell lets go at its own moment
+    float at = .5 + (small.y - .5) * .52 + (big.y - .5) * .26;
+    float soft = max(.03, fwidth(peel) * 1.3);
+    gBare = smoothstep(at - soft, at + soft, peel);
+    float rim = gBare * (1. - smoothstep(at + .02, at + .24, peel)), lip = (1. - gBare) * smoothstep(at - .22, at - .03, peel);
+    body = mix(body + .10 * lip, bare * (1. - .20 * rim), gBare);
+    gHeight = mix(gHeight, grain * .002 - .015, gBare);  // the shell has a real thickness
+    gLean *= 1. - gBare; gCrack *= 1. - gBare;
+    gOcc *= 1. - .22 * rim;
+  }
   }
 }
 if (uFill.w > .5) { gHeight += noise3(vRest * 70.) * .008; }
@@ -279,7 +296,7 @@ diffuseColor.rgb = clamp(body, 0., 1.);
 
 export const SKIN_ROUGH = /* glsl */`
 roughnessFactor = mix(roughnessFactor, uDecalRough, decal.a * (1. - max(uFill.y, uFill.z)));
-roughnessFactor = clamp(roughnessFactor + gCrack * .35 + press * .12 * dry - gFace * .25, .06, 1.);
+roughnessFactor = clamp(roughnessFactor + gCrack * .35 + gBare * .26 + press * .12 * dry - gFace * .25, .06, 1.);
 `;
 
 /** Light that seems to come through the body: warm at the thin edges, strongest in wet fillings. */
@@ -394,7 +411,7 @@ vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine, float own) {
   vec3 room = mix(vec3(.54, .47, .48), vec3(.62, .60, .61), sky) * open;
   // shade takes the color of the bench and of whatever is standing there, never grey
   vec3 tone = mix(uShade, uBody, .45);
-  room *= mix(tone * .40, vec3(1.), k.g);
+  room *= mix(tone * .40, vec3(1.), k.g) * (1. + .08 * own);
   vec3 c = base * (room + vec3(.50, .475, .44) * key) + base * uBody * k.b * .20 * k.g;
   c = mix(c * mix(vec3(1.), tone + .30, .55), c, k.r);
   vec3 h = normalize(uWindow + normalize(uEye - at));
@@ -432,6 +449,10 @@ void main() {
 }
 `;
 export const PROP_VERTEX = 'attribute vec3 aColor; attribute float aShine; varying vec3 vAt, vN, vColor; varying float vShine; void main() { vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vColor = aColor; vShine = aShine; gl_Position = projectionMatrix * viewMatrix * w; }';
+/* loose pieces: many copies of one small shape, each with its own place, tilt, size and color */
+const LOOSE = 'attribute vec3 aAt, aUp, aSize, aTint; attribute float aTurn; mat3 stand() { vec3 tx = normalize(abs(aUp.y) < .95 ? cross(vec3(0., 1., 0.), aUp) : cross(vec3(1., 0., 0.), aUp)), ty = cross(aUp, tx); float c = cos(aTurn), s = sin(aTurn); return mat3(tx * c + ty * s, ty * c - tx * s, aUp); }';
+export const LOOSE_VERTEX = `${LOOSE} attribute float aShine; varying vec3 vAt, vN, vColor; varying float vShine; void main() { mat3 m = stand(); vAt = aAt + m * (position * aSize); vN = normalize(m * (normal / aSize)); vColor = aTint; vShine = aShine; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`;
+export const CAST_LOOSE = `${CAST_PARS}${LOOSE} void main() { gl_Position = flatten(aAt + stand() * (position * aSize)); }`;
 export const PROP = /* glsl */`
 varying vec3 vAt, vN, vColor;
 varying float vShine;

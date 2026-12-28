@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three/three.js';
 import { COLORS, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
 import { propFor } from './props.js';
+import { MAX_LOOSE } from './loose.js';
 import * as glsl from './shaders.js';
 
 /**
@@ -54,6 +55,8 @@ export class Bench {
     this.shape = new T.Mesh(new T.BufferGeometry(), caster(glsl.CAST_SKIN));
     this.shape.frustumCulled = false;
     this.plainCaster = caster(glsl.CAST_PLAIN);
+    this.looseCaster = caster(glsl.CAST_LOOSE);
+    this.looseLook = lit({ vertexShader: glsl.LOOSE_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 1 } } });
     this.casters.add(this.shape);
     this.eye = new T.Camera();
     this.screen = new T.Scene();
@@ -74,6 +77,33 @@ export class Bench {
     this.soften = pass(glsl.SOFTEN, { uAlong: { value: along.texture }, uDown: { value: down.texture }, uMap: this.uniforms.uMap, uTaps: { value: taps } });
     this.smooth = pass(glsl.SMOOTH, { uFrom: { value: rough.texture }, uStep: { value: new T.Vector2(1.3 / size, 1.3 / size) } });
     this.uniforms.uLight.value = light.texture;
+  }
+
+  /** Copies the loose pieces (render3d/loose.js) into the picture, shadows included. */
+  setLoose(loose) {
+    if (this.looseSeen === loose.version) return;
+    this.looseSeen = loose.version;
+    this.scraps ??= looseShapes().map((base) => {
+      const g = new T.InstancedBufferGeometry();
+      for (const name of ['position', 'normal', 'aShine']) g.setAttribute(name, base.getAttribute(name));
+      if (base.index) g.setIndex(base.index);
+      const parts = {};
+      for (const [name, n] of [['aAt', 3], ['aUp', 3], ['aSize', 3], ['aTint', 3], ['aTurn', 1]]) { parts[name] = new T.InstancedBufferAttribute(new Float32Array(MAX_LOOSE * n), n); g.setAttribute(name, parts[name]); }
+      const meshes = [new T.Mesh(g, this.looseLook), new T.Mesh(g, this.looseCaster)];
+      for (const m of meshes) m.frustumCulled = false;
+      this.group.add(meshes[0]); this.casters.add(meshes[1]);
+      return { g, parts, meshes };
+    });
+    const count = this.scraps.map(() => 0);
+    for (const p of loose.pieces) {
+      const { parts } = this.scraps[p.shape], i = count[p.shape]++;
+      parts.aAt.array.set(p.at, i * 3); parts.aUp.array.set(p.up, i * 3); parts.aSize.array.set(p.size, i * 3); parts.aTint.array.set(p.tint, i * 3); parts.aTurn.array[i] = p.turn;
+    }
+    this.scraps.forEach(({ g, parts, meshes }, s) => {
+      g.instanceCount = count[s];
+      for (const m of meshes) m.visible = count[s] > 0;
+      for (const name in parts) parts[name].needsUpdate = true;
+    });
   }
 
   /** Puts out the one small thing that belongs with a squishy (and what it leans on). */
@@ -138,6 +168,27 @@ function tray() {
   g.setIndex(idx);
   g.computeVertexNormals();
   return painted(g, COLORS.tray, 0.10);
+}
+
+/** Shapes for loose pieces, one unit across: three wax flakes (0–2), a sugar crystal (3) and a bead (4). */
+function looseShapes() {
+  const flake = (corners) => {
+    // an uneven, slightly curved chip with real thickness
+    const pos = [], n = corners.length, dome = (x, y) => 0.16 * (1 - x * x - y * y);
+    const at = (i, side) => { const a = ((i % n) / n) * Math.PI * 2, r = corners[i % n], x = Math.cos(a) * r, y = Math.sin(a) * r; return [x, y, dome(x, y) / 0.16 * 1.6 + side]; };
+    for (let i = 0; i < n; i++) {
+      pos.push(0, 0, 2.1, ...at(i, 0.5), ...at(i + 1, 0.5), 0, 0, 1.1, ...at(i + 1, -0.5), ...at(i, -0.5));
+      pos.push(...at(i, 0.5), ...at(i, -0.5), ...at(i + 1, 0.5), ...at(i + 1, 0.5), ...at(i, -0.5), ...at(i + 1, -0.5));
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
+    g.computeVertexNormals();
+    return painted(g, '#ffffff', 0.22);
+  };
+  return [
+    flake([1, 0.72, 0.95, 0.66, 1.05, 0.8, 0.9]), flake([0.8, 1.1, 0.6, 0.9, 0.75, 1.0]), flake([1.15, 0.7, 0.62, 1.0, 0.7]),
+    painted(new T.BoxGeometry(1.5, 1.3, 1.5), '#ffffff', 0.5), painted(new T.SphereGeometry(1, 14, 10), '#ffffff', 0.12),
+  ];
 }
 
 /** Gives a shape one flat color and a little shine, for the shared bench material. */

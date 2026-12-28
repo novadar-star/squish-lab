@@ -86,6 +86,9 @@ export class Renderer {
     return Math.min(this.radius * (type.size ?? 1), (this.space[0] * 0.86) / extent.x, (this.space[1] * 0.86) / extent.y);
   }
 
+  /** A crunch: small pieces of the coat come loose under the finger. */
+  shed(squishy, intensity) { if (this.real) this.studio.shed(squishy, intensity); }
+
   /** Space the overlay text and buttons occupy at the top and bottom of the stage, measured by the page. */
   setInsets(top, bottom) {
     if (Math.abs(top - this.insets.top) < 1 && Math.abs(bottom - this.insets.bottom) < 1) return;
@@ -96,7 +99,7 @@ export class Renderer {
   /** True while still gliding toward a new layout (and right after a resize clears the canvas). */
   get moving() {
     if (!this.target || this.cleared) { this.cleared = false; return true; }
-    if (this.swaying) return true;
+    if (this.swaying || (this.real && this.studio.loose.moving)) return true;
     return Math.abs(this.target.radius - this.radius) > 0.3 || Math.abs(this.target.center[0] - this.center[0]) > 0.3 || Math.abs(this.target.center[1] - this.center[1]) > 0.3;
   }
 
@@ -135,6 +138,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
     this.shown = squishy;
+    squishy.shell = null; // the 3D look puts it back when there's wax
     this.real = !!this.studio && !this.studio.lost && !look.toon;
     if (this.real) { this.#drawReal(squishy, look, time, hands, accent); return; }
     const f = createFrame(ctx, squishy, { ...look, cx: this.center[0], cy: this.center[1] }, time);
