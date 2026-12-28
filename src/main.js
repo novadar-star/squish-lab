@@ -57,7 +57,8 @@ const audio = new AudioEngine();
 audio.setMuted(settings.muted);
 audio.setBody(squishy.type);
 const sound = new SoundDriver(audio, squishy, {
-  onCrunch: (i) => {
+  onCrunch: (i, coat) => {
+    if (coat) renderer.shed(squishy, i); // pieces break off with the sound
     if (settings.haptics) buzz(i);
     if (squishy.filling.crush && !REDUCED.matches) squishy.jolt(i * squishy.filling.crush); // you see each crunch, not just hear it
   },
@@ -105,8 +106,8 @@ document.addEventListener('click', (e) => {
 startScreen.addEventListener('click', (e) => {
   startAudio();
   // squish where they tapped (or the middle, from the keyboard), so the first touch already feels like the toy
-  const [x, y] = e.detail ? renderer.toLocal(e.clientX, e.clientY) : [0, 0];
-  squishy.press('tap', x, y, 0.95);
+  const [x, y, spot] = e.detail ? renderer.toLocal(e.clientX, e.clientY) : [0, 0];
+  squishy.press('tap', ...(spot === null ? [0, 0] : [x, y]), 0.95, undefined, spot);
   setTimeout(() => squishy.release('tap'), 240);
   renderer.canvas.focus({ preventScroll: true });
 });
@@ -196,6 +197,15 @@ function syncLabels() {
   $('face-toggle').closest('.row').hidden = !squishy.type.face;
   syncCharacter();
 }
+
+// ---- a fresh layer of wax ----
+$('new-coat').addEventListener('click', () => {
+  startAudio();
+  uiClick(true);
+  squishy.shell?.renew();
+  squishy.refreshSurface();
+  renderer.studio?.loose.clear();
+});
 
 // ---- pickers ----
 const typeList = $('squishy-picker'), fillingList = $('filling-picker'), swatchList = $('swatches');
@@ -379,7 +389,7 @@ const readTheme = () => {
 DARK.addEventListener?.('change', () => { theme = null; });
 // clips are full HD whatever the screen
 const onRecording = (on) => { renderer.setSharp(on, squishy.R); };
-const stageInfo = () => ({ canvas: renderer.canvas, center: renderer.center, radius: squishy.R, dpr: renderer.dpr });
+const stageInfo = () => ({ canvas: renderer.canvas, center: renderer.center, radius: squishy.R, unit: renderer.radius, dpr: renderer.dpr, scene: renderer.real });
 const record = bindRecord({
   button: $('record-button'), dialog: $('clip-dialog'), video: $('clip-video'),
   post: $('clip-post'), save: $('clip-save'), discard: $('clip-discard'),
@@ -506,7 +516,7 @@ function frame(now) {
   // the face reacts to fingers that are pressing now, not to dents still rising after a release
   let held = 0;
   for (const c of squishy.contacts.values()) if (c.held) held = Math.max(held, c.depth);
-  const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer);
+  const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer, squishy.stretch.amount);
   if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
   for (const event of mood.takeEvents()) onQuirk(event);
   const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;
@@ -514,7 +524,11 @@ function frame(now) {
   if (shouldDraw()) {
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#f2c94c');
+    const place = renderer.real ? 'bench' : 'paper';
+    if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
+  const worn = !!squishy.shell && squishy.shell.left < 0.985;
+  if ($('new-coat').hidden === worn) $('new-coat').hidden = !worn;
   record.frame(stageInfo());
 
   hud.squish(squishy.squash);
@@ -534,6 +548,7 @@ requestAnimationFrame(frame);
 import('./render3d/studio.js').then(({ Studio }) => {
   const studio = new Studio();
   renderer.useStudio(studio, new URLSearchParams(location.search).get('quality') === 'high');
+  squishy.surface = (x, y) => studio.front(squishy.type.key, squishy.type, x / squishy.R, -y / squishy.R);
   setPortraits((canvas, type, { filling, ...opts }) => {
     if (studio.lost) return false;
     studio.portrait(canvas, type, FILLINGS[filling] ?? FILLINGS.butter, opts);

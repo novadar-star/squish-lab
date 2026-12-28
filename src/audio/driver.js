@@ -67,15 +67,15 @@ export class SoundDriver {
     e.air.gain.gain.setTargetAtTime(snd.layer === 'sigh' ? clamp(rising * 0.09, 0, 0.14) : 0, t, 0.06);
 
     // filling crunch
-    if (f.crunch) {
+    if (f.crunch && !(sq.shell && !sq.shell.left)) { // no wax left, nothing left to crack
       this.acc.crunch += step * f.crunch * (0.25 + 0.75 * wear.coat) * 9;
       for (let guard = 0; this.acc.crunch >= 1 && guard < 12; guard++) {
         this.acc.crunch -= 1 + Math.random() * 0.6;
         const intensity = Math.min(1, 0.35 + work * 0.45) * (0.35 + 0.65 * wear.coat);
         voices.crack(e, sq, intensity);
-        this.#crunched(intensity);
+        this.#crunched(intensity, true);
         if (f.tex === 'wax' && Math.random() < 0.35) sq.addCrack(); // a few visible cracks, not a tangle
-        wear.coat = Math.max(f.minCoat, wear.coat - f.wear * (1 + Math.min(work, 1)));
+        wear.coat = sq.shell ? 0.45 + 0.55 * sq.shell.left : Math.max(f.minCoat, wear.coat - f.wear * (1 + Math.min(work, 1)));
       }
     }
 
@@ -115,7 +115,8 @@ export class SoundDriver {
     }
   }
 
-  #crunched(intensity) {
-    this.onCrunch(intensity);
+  /** @param coat true when it was the filling that cracked, not the crust or the glaze */
+  #crunched(intensity, coat = false) {
+    this.onCrunch(intensity, coat);
   }
 }

@@ -36,6 +36,10 @@ test('beads, crystals, seeds and sprinkles sit on the body, not beside it', () =
     const groups = [...bodyPieces(solid, type), ...Object.values(FILLING3D).flatMap((look) => fillingPieces(solid, type, look))];
     for (const { kind, list } of groups) {
       assert.ok(list.length > 0, `${key} has no ${kind}`);
+      if (list[0].home) { // what floats in the jelly stays inside it
+        for (const { at } of list) assert.ok(solid.field(...at) < 0, `${key} ${kind} pokes out`);
+        continue;
+      }
       if (kind === 'leaf' || kind === 'stem') continue;
       for (const { at, up } of list) {
         assert.ok(Math.abs(Math.hypot(...up) - 1) < 1e-6, `${key} ${kind} normal`);
@@ -87,4 +91,39 @@ test('a press on empty background misses, and a press in the donut hole lands on
   const ring = make('donut', 'wax');
   assert.ok(Math.hypot(...ring.clampToBody(2, 1)) > 40);
   assert.ok(Math.hypot(...ring.clampToBody(0, 0)) > 40);
+});
+
+test('a finger finds the surface it points at: front, top, and nothing beside the body', () => {
+  const solid = solidFor('butter', SQUISHIES.butter), down = [0, -0.53, -0.85];
+  const from = (x, y, z) => [x - down[0] * 6, y - down[1] * 6, z - down[2] * 6];
+  const front = solid.trace(from(0, 0, 0.62), down), top = solid.trace(from(0.3, 0.68, -0.1), down);
+  assert.ok(front.n[2] > 0.9 && Math.abs(front.at[2] - solid.height(front.at[0], front.at[1])) < 0.01);
+  assert.ok(top.n[1] > 0.9 && Math.abs(top.at[0] - 0.3) < 0.02 && top.at[2] < 0.1, JSON.stringify(top));
+  assert.equal(solid.trace(from(0, 2, 0), down), null);
+});
+
+test('a crack on the top stays on the top', () => {
+  const s = make('butter', 'wax');
+  s.press('a', 0, -60, 1, 0, { at: [0, 0.68, -0.2], n: [0, 1, 0] });
+  run(s, 1);
+  assert.ok(s.damage.at(0, 0.66, -0.2) > 0.6);
+  assert.ok(s.damage.at(0, -0.1, 0.6) < 0.05, 'the front stays whole');
+});
+
+test('beads and crystals cover the top as well as the front', () => {
+  for (const key of ['mochi', 'butter']) for (const filling of ['floam', 'sugar']) {
+    const [{ list }] = fillingPieces(solidFor(key, SQUISHIES[key]), SQUISHIES[key], FILLING3D[filling]);
+    assert.ok(list.filter((p) => p.up[1] > 0.8).length > 60, `${key} ${filling}`);
+  }
+});
+
+test('every squishy has a small prop on the tray, off to the side and low', async () => {
+  const { propFor } = await import('../src/render3d/props.js'), { TRAY } = await import('../src/config/stage3d.js');
+  for (const key of Object.keys(SQUISHIES)) {
+    const p = propFor(key).getAttribute('position').array;
+    for (let i = 0; i < p.length; i += 3) {
+      assert.ok(Math.abs(p[i]) < TRAY.x && Math.abs(p[i + 2]) < TRAY.z, `${key} stays on the tray`);
+      assert.ok(p[i + 1] > -0.02 && p[i + 1] < 0.6, `${key} sits on the tray: ${p[i + 1]}`);
+    }
+  }
 });

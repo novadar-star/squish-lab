@@ -148,7 +148,36 @@ function build(key, type) {
     return [-dx / l, -dy / l, 1 / l];
   };
   const inside = (x, y, margin = 1) => { const rr = Math.hypot(x, y) / radius(x, y); return rr < margin && rr > hole + (hole ? 1 - margin : 0); };
-  return { key, look, outline, extent: { x: ex, y: ey }, hole, height, surface, normal, inside, radius, mesh: (detail) => mesh(detail, { look, radius, height, hole, mid, half, deco: type.deco }) };
+  /** Below 0 inside the body, above 0 outside: a smooth function to trace a finger's ray against. */
+  const field = (x, y, z) => { const rr = Math.hypot(x, y) / radius(x, y), h = height(x, y); return z * z - h * h + Math.max(0, rr - 1) * 0.6 + (hole ? Math.max(0, hole - rr) * 0.6 : 0); };
+  const outward = (x, y, z) => {
+    const e = 0.02, g = [field(x + e, y, z) - field(x - e, y, z), field(x, y + e, z) - field(x, y - e, z), field(x, y, z + e) - field(x, y, z - e)], l = Math.hypot(...g) || 1;
+    return g.map((v) => v / l);
+  };
+  /**
+   * Where a ray first meets the resting body: { at, n } (n points outward), or null for a miss.
+   * A ray that passes just outside the edge still counts (a fingertip is wide).
+   */
+  const trace = (o, d, slack = 0.07) => {
+    const len = Math.hypot(...d), dir = d.map((v) => v / len), mid = -(o[0] * dir[0] + o[1] * dir[1] + o[2] * dir[2]);
+    const p = (t) => o.map((v, i) => v + dir[i] * t), f = (t) => field(...p(t));
+    const steps = 110, from = mid - 1.9, step = 3.8 / steps;
+    let best = Infinity, bestT = mid;
+    for (let i = 0; i <= steps; i++) {
+      const t = from + i * step, v = f(t);
+      if (v < 0) {
+        let a = t - step, b = t;
+        for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (f(m) < 0) b = m; else a = m; }
+        const at = p(b);
+        return { at, n: outward(...at) };
+      }
+      if (v < best) { best = v; bestT = t; }
+    }
+    if (best > slack) return null;
+    const near = p(bestT), at = near.map((v) => v * 0.96);
+    return { at, n: outward(...at) };
+  };
+  return { key, look, outline, field, outward, trace, extent: { x: ex, y: ey }, hole, height, surface, normal, inside, radius, mesh: (detail) => mesh(detail, { look, radius, height, hole, mid, half, deco: type.deco }) };
 }
 
 /** Closed, seamless grid mesh. `detail` is the number of steps around the outline. */
@@ -164,7 +193,7 @@ function mesh(detail, { look, radius, height, hole, mid, half, deco }) {
       idx.push(p, q, p1, q, q1, p1);
     }
   } else {
-    const F = Math.round(detail * 0.42), K = 12, rings = F + K; // front rings, then a coarse back
+    const F = Math.round(detail * 0.42), K = Math.round(detail * 0.26), rings = F + K; // front rings, then a coarser back (its top shows from above)
     pos.push(0, 0, height(0, 0));
     for (let j = 1; j < rings; j++) {
       const front = j <= F, phi = front ? (j / F) * (Math.PI / 2) : Math.PI / 2 + ((j - F) / K) * (Math.PI / 2), rr = Math.sin(phi);

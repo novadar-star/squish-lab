@@ -1,3 +1,4 @@
+import { CLIP_REACH } from '../config/stage3d.js';
 
 /**
  * Composes the 9:16 clip frame: the squishy on its tinted paper, a small wordmark, and the
@@ -25,6 +26,17 @@ export function cropRect(center, radius, dpr, canvasW, canvasH) {
   const sx = Math.min(Math.max(0, center[0] * dpr - size / 2), canvasW - size);
   const sy = Math.min(Math.max(0, center[1] * dpr - size * 0.47), canvasH - size);
   return { sx, sy, size };
+}
+
+/**
+ * The tall 9:16 part of the stage canvas that shows the squishy on its bench, sized so the squishy
+ * fills the clip the same way on every screen. Returns { sx, sy, sw, sh } in device pixels.
+ */
+export function sceneRect(center, unit, dpr, canvasW, canvasH) {
+  const sw = Math.min(unit * CLIP_REACH * dpr, canvasW, (canvasH * CLIP_W) / CLIP_H), sh = (sw * CLIP_H) / CLIP_W;
+  const sx = Math.min(Math.max(0, center[0] * dpr - sw / 2), canvasW - sw);
+  const sy = Math.min(Math.max(0, center[1] * dpr - sh * 0.44), canvasH - sh);
+  return { sx, sy, sw, sh };
 }
 
 /** Folds a stream of loudness samples (0..1) into `bars` peaks, filling left to right over `seconds`. */
@@ -58,7 +70,7 @@ export class ClipComposer {
   reset() { this.strip = new SoundStrip(); }
 
   /**
-   * @param stage   { canvas, center, radius, dpr } from the renderer
+   * @param stage   { canvas, center, radius, unit, dpr, scene } from the renderer; scene = the canvas shows the whole bench
    * @param info    { tint, mat, dark, typeName, fillingName, characterName?, archetype?, no?, url? }
    * @param elapsed seconds into the clip; level 0..1 loudness right now
    */
@@ -81,12 +93,17 @@ export class ClipComposer {
     ctx.fillStyle = floor;
     ctx.fillRect(0, 640, CLIP_W, CLIP_H - 640);
 
-    // the squishy, lifted straight off the stage canvas
+    // on the bench, the clip is simply a tall piece of the stage; on paper, the squishy is lifted off it
+    if (stage.scene) {
+      const { sx, sy, sw, sh } = sceneRect(stage.center, stage.unit, stage.dpr, stage.canvas.width, stage.canvas.height);
+      if (sw > 0) ctx.drawImage(stage.canvas, sx, sy, sw, sh, 0, 0, CLIP_W, CLIP_H);
+      this.paper = '#f3d9de';
+    }
     const { sx, sy, size } = cropRect(stage.center, stage.radius, stage.dpr, stage.canvas.width, stage.canvas.height);
-    if (size > 0) ctx.drawImage(stage.canvas, sx, sy, size, size, 20, 250, 680, 680);
+    if (size > 0 && !stage.scene) ctx.drawImage(stage.canvas, sx, sy, size, size, 20, 250, 680, 680);
 
     // wordmark, small: the squishy is the subject
-    ctx.fillStyle = info.dark ? '#a3b3ac' : TAG.muted;
+    ctx.fillStyle = info.dark && !stage.scene ? '#a3b3ac' : TAG.muted;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.font = `36px ${NAME}`;

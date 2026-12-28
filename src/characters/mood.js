@@ -10,6 +10,7 @@
  */
 const HARD = 0.75;           // depth that counts as a hard squish
 const PRESSED = 0.35;
+const PULLED = 0.10;         // two fingers have clearly stretched or squeezed it
 const DOZE_AFTER = 8;        // seconds alone before Pip falls asleep
 const GAZE_AFTER = 3;        // seconds alone before Bao's drifting gaze counts as seen
 const DREAM_AFTER = 15;      // seconds alone before Bao daydreams
@@ -133,13 +134,16 @@ export class Mood {
    * @param dt      seconds since the last update
    * @param depth   how squished it is right now, 0..1
    * @param pointer [x, y] in units of R relative to the face, or null (for `follow`)
+   * @param stretch pulled long (+) or pushed together (-) by two fingers, about -0.4..0.4
    * @returns       { eyes, mouth, lid, tilt, look, blush }
    */
-  update(t, dt, depth, pointer = null) {
+  update(t, dt, depth, pointer = null, stretch = 0) {
     const d = this.def;
     this.peak = Math.max(this.peak, depth);
     let expr;
-    if (depth > HARD && d.hard) expr = d.hard;
+    if (stretch > PULLED) expr = { eyes: 'wide', mouth: 'o' };
+    else if (stretch < -PULLED) expr = { eyes: 'squint', mouth: d.press?.mouth ?? 'smile', blush: 1.5 };
+    else if (depth > HARD && d.hard) expr = d.hard;
     else if (depth > PRESSED) expr = d.press;
     else if (this.reaction && t < this.reaction.until) expr = this.reaction.expr;
     else { this.reaction = null; expr = this.#idle(t); }
