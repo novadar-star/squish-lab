@@ -1,5 +1,6 @@
 import { TAU } from '../core/math.js';
 import { FIXED } from '../config/palette.js';
+import { toppings } from './toppings.js';
 import { SEEDS, icingOuter, ICING_INNER, slitDistance } from './solid.js';
 
 /**
@@ -99,6 +100,7 @@ export function bodyPieces(solid, type) {
       for (let i = 0; i < 9; i++) leaves.push({ at: [0, top, 0], up: [0, 1, 0], size: [0.92 + rand() * 0.22, 0.9 + rand() * 0.2, 0.9 + rand() * 0.25], turn: (i / 9) * TAU + rand() * 0.2, tint: rand() > 0.5 ? '#4a9f45' : '#3b8a3d' });
       return [{ kind: 'seed', list }, { kind: 'leaf', list: leaves }, { kind: 'stem', list: [{ at: [0, top, 0], up: [0, 1, 0], size: [1, 1, 1], turn: 0.4, tint: '#6fa84a' }] }];
     }
+    case 'slime': return toppings(solid, type);
     default: return [];
   }
 }

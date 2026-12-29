@@ -2,7 +2,7 @@ import * as T from '../../vendor/three/three.js';
 import { TAU } from '../core/math.js';
 import { radiusAt } from '../core/shape.js';
 import { DAMAGE_RES } from '../core/damage.js';
-import { FILLING3D } from '../config/bodies3d.js';
+import { FILLING3D, TUB } from '../config/bodies3d.js';
 import { shade } from '../render/color.js';
 import { drawExpression } from '../render/expression.js';
 import { solidFor } from './solid.js';
@@ -140,11 +140,11 @@ export class Studio {
   stage({ view, orbit = [0, 0], density, ...look }) {
     const { state } = look, u = this.uniforms, body = this.#dress(look), ground = body.ground, k = state.R / view.unit, sq = state.squash;
     u.uGround.value.set(...ground);
-    const { lean = 0, turn = 0, base = 0, back = 0 } = body.solid.look;
+    const { lean = 0, turn = 0, base = 0, back = 0, lift = 0 } = body.solid.look;
     u.uSettle.value.set(0.085 + base + 0.05 * Math.max(0, sq), 1);
     this.rig.rotation.set(-lean, turn, 0, 'YXZ');
     this.rig.scale.setScalar(k);
-    this.rig.position.set(state.center.x / view.unit, ground[3] * k, (state.center.y / view.unit) * 0.4 - back);
+    this.rig.position.set(state.center.x / view.unit, (ground[3] + lift) * k, (state.center.y / view.unit) * 0.4 - back);
     this.rig.updateMatrixWorld(true);
 
     const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit, zoom = 1 } = view, cam = this.camera;
@@ -170,6 +170,8 @@ export class Studio {
     this.bench.uniforms.uEye.value.copy(cam.position);
     this.bench.uniforms.uThrough.value = FILLING3D[look.fillingKey].jelly ?? 0;
     this.bench.setProp(look.key);
+    this.tub = look.type.jar ? k : 0;
+    this.bench.setTub(look.type.jar, k, look.color, this.rig.position);
     this.#keepLoose(look);
     this.bench.setLoose(this.loose);
     this.bench.castShadow(this.gl, body.shadow, this.rig, this.tint.set(look.color));
@@ -254,6 +256,10 @@ export class Studio {
   #out = (at) => {
     const l = this.lens;
     if (!l) return null;
+    if (this.tub) { // pieces roll off the tub instead of through it
+      const x = at[0] - this.rig.position.x, z = at[2] - this.rig.position.z, away = Math.hypot(x, z);
+      if (at[1] < TUB.high * this.tub && away < (TUB.rim + 0.05) * this.tub) return [x / (away || 1), 0, z / (away || 1)];
+    }
     const p = new T.Vector3(...at).applyMatrix4(l.back), wide = l.scale.r * 1.02, [x, y, z] = [p.x / wide, p.y / wide, p.z / wide];
     if (Math.abs(x) > 1.7 || Math.abs(y) > 1.4 || Math.abs(z) > 1 || l.solid.field(x, y, z) >= 0) return null;
     const o = new T.Vector3(...l.solid.outward(x, y, z)).applyMatrix4(l.turned);
@@ -411,7 +417,7 @@ export class Studio {
   }
 
   /** Prints labels again (fonts arrived late). */
-  repaint() { this.decal.key = null; }
+  repaint() { this.decal.key = null; this.bench.labels.clear(); this.bench.tubKey = null; }
 
   // ---- building ----
 
@@ -471,6 +477,8 @@ export class Studio {
       sprinkle: lie(new T.CapsuleGeometry(0.0185, 0.062, 5, 10)).translate(0, 0, 0.012),
       gummy: new T.SphereGeometry(1, 18, 14), block: softCube(), love: heartShape(),
       crystal: new T.BoxGeometry(1.6, 1.6, 1.6).rotateX(0.5).rotateY(0.6),
+      chunk: softCube(), pearl: new T.SphereGeometry(1, 22, 16), foam: new T.SphereGeometry(1, 10, 7), crumb: new T.SphereGeometry(1, 5, 4).toNonIndexed(),
+      slice: disc(0.35), peel: disc(0.1), biscuit: biscuit(), pips: pips(),
       leaf: leaf(), stem: new T.CylinderGeometry(0.026, 0.036, 0.24, 12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.1),
     };
   }
@@ -484,6 +492,9 @@ export class Studio {
       bead: make({ roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3 }), seed, sesame: make({ roughness: 0.5 }),
       sprinkle: make({ roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }),
       crystal: make({ roughness: 0.12, transparent: true, opacity: 0.78, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      chunk: make({ roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.93 }), pearl: make({ roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      foam: make({ roughness: 0.55, clearcoat: 0.15 }), crumb: make({ roughness: 0.75 }), slice: make({ roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+      peel: make({ roughness: 0.8 }), biscuit: make({ roughness: 0.72 }), pips: make({ roughness: 0.3 }),
       leaf: make({ roughness: 0.5, side: T.DoubleSide }), stem: make({ roughness: 0.55 }),
     };
   }
@@ -583,6 +594,43 @@ export class Studio {
     pmrem.dispose();
     return map;
   }
+}
+
+/** A flat round slice with soft edges, one unit across the radius and facing up. */
+function disc(soft) {
+  const g = new T.SphereGeometry(1, 36, 14).rotateX(Math.PI / 2), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, y) || 1e-6, a = Math.acos(Math.min(1, Math.abs(z))), k = Math.min(1, Math.sin(a) / Math.cos(Math.PI / 4)) ** 1 * (a < Math.PI / 4 ? 1 - soft * 0.12 : 1);
+    p.setXYZ(i, (x / r) * k, (y / r) * k, a < Math.PI / 4 ? Math.sign(z) : z * Math.SQRT2);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A cookie half: a disc with a notched edge and a stamped ring. */
+function biscuit() {
+  const g = disc(0), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), t = Math.atan2(y, x), edge = r > 0.95 ? 1 + 0.035 * Math.cos(t * 18) : 1;
+    p.setXYZ(i, x * edge, y * edge, p.getZ(i) * (Math.abs(r - 0.62) < 0.12 ? 0.55 : 1));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Kiwi seeds: a ring of small dark ovals, as one shape. */
+function pips() {
+  const position = [], normal = [], index = [];
+  for (let n = 0; n < 15; n++) {
+    const s = new T.SphereGeometry(1, 8, 6).scale(0.075, 0.035, 0.5).translate(0.50 + 0.05 * (n % 2), 0, 0.72).rotateZ((n / 15) * TAU), base = position.length / 3;
+    position.push(...s.getAttribute('position').array); normal.push(...s.getAttribute('normal').array);
+    for (const i of s.index.array) index.push(i + base);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(position), 3));
+  g.setAttribute('normal', new T.BufferAttribute(new Float32Array(normal), 3));
+  g.setIndex(index);
+  return g;
 }
 
 /** A strawberry leaf lying along +x: broad, pointed, folded along its rib and drooping at the tip. */

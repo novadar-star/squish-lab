@@ -17,6 +17,21 @@ function flour(f) {
   }
 }
 
+/** Slime: soft folds winding up the heap, and its toppings as simple dots. */
+function slime(f) {
+  const { ctx, C, Rs, toon } = f;
+  ctx.lineCap = 'round'; ctx.lineWidth = lineWidth(f) * (toon ? 1 : 2.2); ctx.strokeStyle = toon ? f.ink() : f.col(-14, 1, 2);
+  for (const [y, w] of [[-0.42, 0.55], [-0.08, 0.9], [0.28, 1.0]]) {
+    ctx.beginPath(); ctx.moveTo(C[0] - w * Rs, C[1] + (y + 0.16) * Rs);
+    ctx.quadraticCurveTo(C[0], C[1] + (y + 0.30) * Rs, C[0] + w * Rs, C[1] + (y - 0.12) * Rs); ctx.stroke();
+  }
+  const t = f.type.toppings[0], big = t.size[1] > 0.1;
+  for (let i = 0; i < (big ? 7 : 16); i++) {
+    const a = i * 2.4, r = 0.62 * Math.sqrt((i + 0.6) / (big ? 7 : 16)), s = Math.max(0.05, t.size[1] * 0.9);
+    f.dot(C[0] + Math.cos(a) * r * Rs, C[1] + (Math.sin(a) * r * 0.55 - 0.30) * Rs, s * Rs, t.tints[i % t.tints.length]);
+  }
+}
+
 function butter(f) {
   const { ctx, C, Rs, toon } = f;
   const top = C[1] + Rs * 0.12;
@@ -218,7 +233,7 @@ function berryLeaves(f) {
   ctx.restore();
 }
 
-const SURFACE = { flour, butter, bun, donut, paw, berry, cube };
+const SURFACE = { slime, flour, butter, bun, donut, paw, berry, cube };
 const OVERLAYS = { berry: berryLeaves };
 
 export function drawSurface(f) { SURFACE[f.type.deco]?.(f); }

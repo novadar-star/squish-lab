@@ -6,10 +6,13 @@
  * k, z    – stiffness / damping multipliers applied on top of the filling's
  * deco    – which surface decoration renderer/decorations.js draws
  * hole    – optional hole radius as a fraction of R (donut)
+ * start   – the filling it opens with, when it has a favorite
  * face    – where the optional cute face sits, or null to disable it
  * size    – how big it is relative to the stage; smaller bodies also sound higher-pitched
  * finish  – surface shine, multiplied with the filling's gloss (powdery mochi < icing)
  * soft    – how deep a finger sinks in, multiplied with the filling's softness
+ * jar     – slime only: it sits piled up in a clear tub. { label, ink } for the printed sticker
+ * toppings – slime only: what's pressed into the top (kinds and sizes: render3d/toppings.js)
  * crown   – extra height drawn above the outline (strawberry leaves), in units of R
  * snd     – the body's sound:
  *   lp            tone cutoff (Hz), duller bodies get lower values
@@ -19,7 +22,50 @@
  *   squeak        [low, high] Hz range for stretch/squeak voices
  *   skin          the surface's own crunch (crust, glaze, seeds), independent of the filling
  */
+/** Every slime shares one body: thick and folded, slow to rise, heaped over the rim of its tub. */
+const slime = (o) => ({
+  size: 0.70, finish: 1.1, soft: 1.15, shape: { kind: 'mound' }, crown: 0.16,
+  rise: 1.6, k: 0.95, z: 1.35, deco: 'slime', face: null, start: 'butter', ...o,
+});
+
 export const SQUISHIES = {
+  honey: slime({
+    name: 'Honey cube slime', desc: 'honeycomb snap', color: '#f6b23f',
+    jar: { label: 'Honey Cube', ink: '#8a4a10' },
+    toppings: [{ kind: 'chunk', count: 17, gap: 0.24, size: [0.13, 0.17], tints: ['#ffb21f', '#ffc53d', '#f79d12'], tilt: 0.5 }, { kind: 'crumb', count: 60, gap: 0.07, size: [0.016, 0.028], tints: ['#fff0a8', '#ffe07a'] }],
+    snd: { lp: 5200, pf: 240, pq: 1.2, pg: 4, sqMul: 1.3, layer: 'sigh', skin: { name: 'Honeycomb', rate: 4, fr: [1600, 5200], q: [1, 3], dur: [0.006, 0.02], cl: [2, 6], gap: 0.008, cg: 2.6, wear: 0.0006, min: 0.55 } },
+  }),
+  boba: slime({
+    name: 'Milk tea slime', desc: 'chewy boba pops', color: '#e0b48a',
+    jar: { label: 'Milk Tea', ink: '#5b3820' },
+    toppings: [{ kind: 'pearl', count: 46, gap: 0.15, size: [0.074, 0.09], tints: ['#2a1712', '#38201a'] }],
+    snd: { lp: 4600, pf: 210, pq: 1.4, pg: 4, sqMul: 1.6, layer: 'juice', skin: { name: 'Boba', rate: 2.2, fr: [500, 1500], q: [4, 9], dur: [0.012, 0.03], cl: [1, 2], gap: 0.03, cg: 3, wear: 0, min: 1 } },
+  }),
+  kiwi: slime({
+    name: 'Kiwi sorbet slime', desc: 'icy crunch', color: '#c3e08c',
+    jar: { label: 'Kiwi Sorbet', ink: '#3f6b1f' },
+    toppings: [{ kind: 'kiwi', count: 14, gap: 0.30, size: [0.165, 0.20], tints: ['#8cc63f'], tilt: 0.55 }, { kind: 'crumb', count: 70, gap: 0.07, size: [0.013, 0.024], tints: ['#ffffff', '#eef8d8'] }],
+    snd: { lp: 8800, pf: 420, pq: 1.1, pg: 3, sqMul: 1.1, layer: 'juice', skin: { name: 'Ice', rate: 6, fr: [2800, 8800], q: [1, 4], dur: [0.003, 0.012], cl: [2, 5], gap: 0.006, cg: 2.4, wear: 0.0005, min: 0.55 } },
+  }),
+  cookie: slime({
+    name: 'Cookie crumble slime', desc: 'biscuit crunch', color: '#f7f0e4',
+    jar: { label: 'Cookie Crumble', ink: '#3b2a25' },
+    toppings: [{ kind: 'cookie', count: 4, gap: 0.52, size: [0.25, 0.28], tints: ['#3b2723'], tilt: 0.9 }, { kind: 'crumb', count: 150, gap: 0.055, size: [0.018, 0.05], tints: ['#3b2723', '#4a322c', '#2b1c19'] }],
+    snd: { lp: 6200, pf: 260, pq: 1, pg: 4, sqMul: 0.9, layer: 'sigh', skin: { name: 'Biscuit', rate: 6, fr: [900, 4200], q: [0.7, 2], dur: [0.008, 0.026], cl: [3, 7], gap: 0.008, cg: 2.8, wear: 0.0005, min: 0.6 } },
+  }),
+  bubble: slime({
+    name: 'Bubble bath slime', desc: 'foam bead crackle', color: '#83cdf0',
+    jar: { label: 'Bubble Bath', ink: '#1f5f86' },
+    toppings: [{ kind: 'foam', count: 330, gap: 0.072, size: [0.030, 0.062], tints: ['#ffffff', '#ffffff', '#dff3fd', '#a9dcf5'] }],
+    snd: { lp: 9000, pf: 520, pq: 1.6, pg: 3, sqMul: 1, layer: 'stretch', squeak: [420, 820], skin: { name: 'Foam', rate: 8, fr: [2600, 9200], q: [2, 7], dur: [0.002, 0.007], cl: [1, 4], gap: 0.010, cg: 3.2, wear: 0, min: 1 } },
+  }),
+  shake: slime({
+    name: 'Strawberry milk slime', desc: 'sugar heart crunch', color: '#f9aec2',
+    jar: { label: 'Strawberry Milk', ink: '#a8304f' },
+    toppings: [{ kind: 'love', count: 20, gap: 0.24, size: [0.085, 0.115], tints: ['#e8405e', '#ffffff', '#f4708b'], tilt: 0.35 }, { kind: 'pearl', count: 26, gap: 0.14, size: [0.030, 0.045], tints: ['#ffffff', '#ffd9e2'] }],
+    snd: { lp: 7200, pf: 360, pq: 1.2, pg: 3, sqMul: 1.3, layer: 'juice', skin: { name: 'Sugar', rate: 5, fr: [2400, 7600], q: [1, 4], dur: [0.004, 0.012], cl: [2, 5], gap: 0.008, cg: 2.4, wear: 0.0005, min: 0.55 } },
+  }),
+
   mochi: {
     name: 'Mochi', desc: 'stretchy squeak', color: '#f7c6d4',
     size: 0.92, finish: 0.5, soft: 1.1,
@@ -89,4 +135,4 @@ export const SQUISHIES = {
 
 for (const [key, type] of Object.entries(SQUISHIES)) type.key = key;
 
-export const DEFAULT_SQUISHY = 'mochi';
+export const DEFAULT_SQUISHY = 'honey';

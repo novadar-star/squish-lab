@@ -474,9 +474,13 @@ export const PROP = /* glsl */`
 varying vec3 vAt, vN, vColor;
 varying float vShine;
 uniform float uOwn;       // 1 for props: they would otherwise darken themselves with their own shadow
+uniform vec3 uTint;
 ${NOISE}${LIT}
 void main() {
   vec3 n = normalize(vN), base = vColor;
+#ifdef TINTED
+  base *= uTint;
+#endif
   if (dot(n, uEye - vAt) < 0.) n = -n;
 #ifdef WOOD
   // planks running left to right, with long grain and a few darker streaks
@@ -492,3 +496,30 @@ void main() {
 `;
 export const BACKDROP = 'varying vec2 vUv; uniform sampler2D uPicture; void main() { gl_FragColor = vec4(texture2D(uPicture, vUv).rgb, 1.); }';
 export const BACKDROP_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
+
+/** The clear tub: nearly invisible face on, white and shiny toward its edges, with the window mirrored in it. */
+export const TUB_VERTEX = 'varying vec3 vAt, vN; varying vec2 vUv; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }';
+export const TUB_FRAGMENT = /* glsl */`
+varying vec3 vAt, vN;
+uniform vec3 uEye, uMood;
+void main() {
+  vec3 n = normalize(vN), e = normalize(uEye - vAt);
+  float rim = pow(1. - abs(dot(n, e)), 2.2), side = atan(n.x, n.z);
+  // two tall reflections of the window, and a thin one on the far side
+  float shine = smoothstep(.10, .03, abs(side + .72)) + .8 * smoothstep(.05, .01, abs(side + .52)) + .5 * smoothstep(.05, .01, abs(side - .95));
+  gl_FragColor = vec4(uMood, clamp(.07 + .55 * rim + .50 * shine, 0., .9));
+  #include <colorspace_fragment>
+}
+`;
+export const LABEL_FRAGMENT = /* glsl */`
+varying vec3 vAt, vN;
+varying vec2 vUv;
+uniform sampler2D uPrint;
+uniform vec3 uWindow, uMood;
+void main() {
+  vec4 c = texture2D(uPrint, vUv);
+  if (c.a < .5) discard;
+  gl_FragColor = vec4(pow(c.rgb, vec3(2.2)) * (.80 + .28 * max(dot(normalize(vN), uWindow), 0.)) * uMood, 1.);
+  #include <colorspace_fragment>
+}
+`;

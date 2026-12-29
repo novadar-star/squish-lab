@@ -5,7 +5,7 @@ import { FILLINGS } from '../src/config/fillings.js';
 import { shade, hexToHsl } from '../src/render/color.js';
 
 const LAYERS = new Set([null, 'stretch', 'squeak', 'sigh', 'juice', 'knock', 'beat']);
-const DECOS = new Set([null, 'flour', 'butter', 'bun', 'donut', 'paw', 'berry', 'cube']);
+const DECOS = new Set([null, 'flour', 'butter', 'bun', 'donut', 'paw', 'berry', 'cube', 'slime']);
 
 test('every squishy has the fields the physics, renderer and audio rely on', () => {
   for (const [key, t] of Object.entries(SQUISHIES)) {

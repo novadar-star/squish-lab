@@ -13,9 +13,21 @@
  *   lean   – tipped back onto its back or side, in radians
  *   turn   – turned to the side, in radians
  *   base   – extra flattening where it sits
+ *   lift   – raised this far, in units of R (slime sits in its tub)
  *   back   – moved away from you, in stage units
  */
+const SLIME = { depth: 1.12, round: 0.5, sheen: 0.12, grain: 0.35, pores: 26, glow: 0.24, lift: 0.40 };
+
+/** The clear tub slime comes in, in units of R: radius at the rim and the foot, and its height. */
+export const TUB = { rim: 1.03, foot: 0.90, high: 0.98 };
+
 export const BODY3D = {
+  honey:  SLIME,
+  boba:   SLIME,
+  kiwi:   SLIME,
+  cookie: SLIME,
+  bubble: SLIME,
+  shake:  SLIME,
   mochi:  { depth: 0.80, round: 0.50, sheen: 0.55, grain: 0.55, pores: 46, glow: 0.30 },
   butter: { depth: 0.62, round: 0.24, sheen: 0.10, grain: 0.40, pores: 34, glow: 0.22 },
   bun:    { depth: 0.80, round: 0.46, sheen: 0.10, grain: 1.00, pores: 30, glow: 0.10, lean: 0.24, base: 0.10 },

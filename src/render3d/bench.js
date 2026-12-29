@@ -1,7 +1,8 @@
 import * as T from '../../vendor/three/three.js';
 import { COLORS, EVENING_LIGHT, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
 import { ROOM, isEvening, paintRoom } from './room.js';
-import { propFor } from './props.js';
+import { TUB } from '../config/bodies3d.js';
+import { hoop, propFor } from './props.js';
 import { MAX_LOOSE } from './loose.js';
 import * as glsl from './shaders.js';
 
@@ -44,6 +45,7 @@ export class Bench {
     this.propLook = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 1 } } });
     this.tray = new T.Mesh(tray(), this.solid);
     this.group.add(this.wall, this.top, this.tray);
+    this.labels = new Map(); // label text → texture
     this.group.traverse((m) => { m.frustumCulled = false; });
 
     // ---- shadow ----
@@ -134,6 +136,33 @@ export class Bench {
     if (g) this.prop.geometry = this.propShadow.geometry = g;
   }
 
+  /** The clear tub a slime sits in: the slime inside it, the plastic, its sticker and its shadow. `k` = its size in stage units. */
+  setTub(jar, k, color, at) {
+    if (!this.tub && !jar) return;
+    if (!this.tub) {
+      const { rim, foot, high } = TUB, shell = (a, b, y0, y1, open, arc = [0, Math.PI * 2]) => new T.CylinderGeometry(a, b, y1 - y0, 72, 1, open, ...arc).translate(0, (y0 + y1) / 2, 0);
+      const at2 = (y) => foot + (rim - foot) * (y / high), own = this.uniforms;
+      const inside = new T.Mesh(painted(shell(at2(high) - 0.035, foot - 0.03, 0.03, high - 0.02, false), '#ffffff', 0.12), this.tubFill = lit(this, { uOwn: { value: 1 } }, '#ffffff'));
+      const plastic = new T.Mesh(shell(rim, foot, 0, high, true), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.TUB_FRAGMENT, transparent: true, depthWrite: false, uniforms: { uEye: own.uEye, uMood: own.uMood } }));
+      const lip = new T.Mesh(painted(hoop(rim + 0.012, 0.024, 90).translate(0, high, 0), '#fdfaf6', 0.5), this.propLook);
+      const half = 0.78, sticker = new T.Mesh(shell(at2(high * 0.70) + 0.012, at2(high * 0.10) + 0.012, high * 0.10, high * 0.70, true, [-half, half * 2]), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.LABEL_FRAGMENT, uniforms: { uPrint: { value: null }, uWindow: own.uWindow, uMood: own.uMood } }));
+      const caster = new T.Mesh(shell(rim, foot, 0, high, false), this.plainCaster);
+      this.tub = new T.Group(); this.tub.add(inside, plastic, lip, sticker);
+      this.tubShadow = caster; this.sticker = sticker; plastic.renderOrder = 2; sticker.renderOrder = 3;
+      this.tub.traverse((m) => { m.frustumCulled = false; }); caster.frustumCulled = false;
+      this.group.add(this.tub); this.casters.add(caster);
+    }
+    this.tub.visible = this.tubShadow.visible = !!jar;
+    if (!jar) return;
+    for (const m of [this.tub, this.tubShadow]) { m.scale.setScalar(k); m.position.set(at.x, 0, at.z); }
+    this.tubFill.uniforms.uTint.value.set(color);
+    const id = jar.label + color;
+    if (this.tubKey === id) return;
+    this.tubKey = id;
+    if (!this.labels.has(id)) this.labels.set(id, print(jar, color));
+    this.sticker.material.uniforms.uPrint.value = this.labels.get(id);
+  }
+
   /** A simpler table for slow devices: cloth without the weave, and no small prop. */
   setPlain(plain) {
     if (!!this.top.material.defines.PLAIN === plain) return;
@@ -161,6 +190,32 @@ export class Bench {
     gl.setRenderTarget(null);
     gl.setClearAlpha(was);
   }
+}
+
+/** The bench material with a color that can change. */
+function lit(bench, uniforms, color) {
+  return new T.ShaderMaterial({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, defines: { TINTED: 1 }, uniforms: { ...bench.uniforms, ...uniforms, uTint: { value: linear(color) } } });
+}
+
+/** Prints a sticker: the slime's name over a little face, on cream paper with a scalloped border in its color. */
+function print({ label, ink }, color) {
+  const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 384, g = c.getContext('2d');
+  const edge = (inset, r, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(inset, inset, W - inset * 2, H - inset * 2, r); g.fill(); };
+  edge(10, 84, '#fffaf0'); edge(30, 68, color); edge(46, 56, '#fffaf0');
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = 124;
+  const font = () => { g.font = `400 ${size}px "Mochiy Pop One", "Arial Rounded MT Bold", system-ui, sans-serif`; };
+  for (font(); g.measureText(label).width > W - 190; font()) size -= 4;
+  g.fillText(label, W / 2, 150);
+  // the face
+  const y = 268;
+  for (const x of [-74, 74]) { g.beginPath(); g.ellipse(W / 2 + x, y, 15, 19, 0, 0, 7); g.fill(); }
+  g.strokeStyle = ink; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(W / 2 - 15, y + 4, 15, 0.1, Math.PI - 0.1); g.stroke(); g.beginPath(); g.arc(W / 2 + 15, y + 4, 15, 0.1, Math.PI - 0.1); g.stroke();
+  g.fillStyle = '#fff'; for (const x of [-79, 69]) { g.beginPath(); g.arc(W / 2 + x, y - 7, 5.5, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(240,120,140,.45)'; for (const x of [-124, 124]) { g.beginPath(); g.ellipse(W / 2 + x, y + 22, 27, 15, 0, 0, 7); g.fill(); }
+  const t = new T.CanvasTexture(c);
+  t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 8;
+  return t;
 }
 
 /** A closed shape swept around a rounded rectangle: `profile` lists [inset from the edge, height]. */
