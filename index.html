@@ -62,7 +62,7 @@
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/layout.css">
   <link rel="stylesheet" href="styles/components.css">
-  <!-- every script the page needs, asked for at once instead of one after another (tests/preload.test.js keeps the list right) -->
+  <!-- the scripts needed before the first tap, asked for at once. The 3D ones must stay out: they would hold the page up (tests/preload.test.js) -->
   <link rel="modulepreload" href="src/config/squishies.js">
   <link rel="modulepreload" href="src/config/fillings.js">
   <link rel="modulepreload" href="src/config/palette.js">
@@ -110,20 +110,6 @@
   <link rel="modulepreload" href="src/core/goals.js">
   <link rel="modulepreload" href="src/audio/characterVoices.js">
   <link rel="modulepreload" href="src/media/card.js">
-  <link rel="modulepreload" href="src/render3d/studio.js">
-  <link rel="modulepreload" href="vendor/three/three.js">
-  <link rel="modulepreload" href="src/config/bodies3d.js">
-  <link rel="modulepreload" href="src/render3d/solid.js">
-  <link rel="modulepreload" href="src/render3d/pieces.js">
-  <link rel="modulepreload" href="src/render3d/toppings.js">
-  <link rel="modulepreload" href="src/render3d/decals.js">
-  <link rel="modulepreload" href="src/render3d/shaders.js">
-  <link rel="modulepreload" href="src/render3d/bench.js">
-  <link rel="modulepreload" href="src/render3d/room.js">
-  <link rel="modulepreload" href="src/render3d/props.js">
-  <link rel="modulepreload" href="src/render3d/loose.js">
-  <link rel="modulepreload" href="src/render3d/detail.js">
-  <link rel="modulepreload" href="src/core/coat.js">
   <script type="module" src="src/main.js"></script>
   <!-- Vercel Web Analytics: enable it in the project's Analytics tab; harmless 404 elsewhere -->
   <script defer src="/_vercel/insights/script.js"></script>
