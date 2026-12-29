@@ -37,7 +37,15 @@ export function slitDistance(x, y) {
   return best;
 }
 
+/** Thick folds that wind up to the top, like soft serve. They run all the way around, so the back has them too. */
+export function folds(x, y, z) {
+  const around = Math.atan2(x, z), out = Math.hypot(x, z);
+  const wave = Math.abs(Math.sin((around * 3 + y * 8.5 + 0.7 * Math.sin(around * 2 + 1)) / 2));
+  return (0.13 * wave ** 0.7 - 0.08) * smooth(0.04, 0.42, out) * smooth(-0.45, -0.05, y);
+}
+
 function relief(deco, x, y, z) {
+  if (deco === 'slime') return folds(x, y, z);
   if (z < -0.02) return 0;
   switch (deco) {
     case 'paw': {

@@ -9,6 +9,7 @@ import { painted } from './bench.js';
 const CREAM = '#f6ecdc', MILK = '#fbf6ec', WOOD = '#e6cfae', SAGE = '#cfdcc4', STEEL = '#c6cdd3', PINK = '#f6c9d1', ROSE = '#eba9b7';
 
 const PROPS = {
+  ...Object.fromEntries(['honey', 'boba', 'kiwi', 'cookie', 'bubble', 'shake', 'glitter'].map((key) => [key, () => spoon(-1.02, 0.96)])),
   mochi: () => spoon(-0.98, 0.94),
   butter: () => knife(-0.02, 0.90),
   bun: () => [paper(1.36, 1.02, 0, 0.02)],
@@ -126,7 +127,7 @@ function yarn(x, z) {
   return out;
 }
 
-function hoop(radius, thick, seg = 40) {
+export function hoop(radius, thick, seg = 40) {
   const line = [];
   for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI * 2; line.push([Math.cos(a) * radius, 0, Math.sin(a) * radius]); }
   return tube(line, thick);

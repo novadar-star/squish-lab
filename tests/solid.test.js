@@ -41,7 +41,12 @@ test('beads, crystals, seeds and sprinkles sit on the body, not beside it', () =
         continue;
       }
       if (kind === 'leaf' || kind === 'stem') continue;
-      for (const { at, up } of list) {
+      for (const { at, up, root, size } of list) {
+        if (root) { // toppings are pressed into the slime: never further out than their own size
+          assert.ok(Math.hypot(...at.map((v, i) => v - root[i])) <= Math.max(...size) + 0.05, `${key} ${kind} floats`);
+          assert.ok(root[1] > -0.05, `${key} ${kind} is under the rim`);
+          continue;
+        }
         assert.ok(Math.abs(Math.hypot(...up) - 1) < 1e-6, `${key} ${kind} normal`);
         assert.ok(Math.abs(at[2] - solid.surface(at[0], at[1])) < 0.12 || up[2] < 0.5, `${key} ${kind} floats`);
       }

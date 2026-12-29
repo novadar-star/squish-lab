@@ -15,3 +15,12 @@ export function renderHands(elements, hands) {
     el.querySelector('i').style.transform = `scaleX(${h.seen ? h.grip : 0})`;
   }
 }
+
+/** What to do next, right on the camera picture (see guideFor in input/handTracker.js). */
+export function renderGuide(el, guide) {
+  el.hidden = !guide?.text;
+  if (!guide) return;
+  el.dataset.step = guide.step;
+  if (guide.text) el.firstElementChild.textContent = guide.text;
+  el.lastElementChild.style.transform = `scaleX(${guide.share ?? 0})`;
+}

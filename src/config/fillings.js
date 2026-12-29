@@ -73,4 +73,4 @@ for (const [key, filling] of Object.entries(FILLINGS)) filling.key = key;
 /** Bubble recipe used by juicy bodies (strawberry) when the filling has none of its own. */
 export const JUICE = { bf: [480, 1300], bRise: 1.6, bd: [0.012, 0.04] };
 
-export const DEFAULT_FILLING = 'wax';
+export const DEFAULT_FILLING = 'butter';

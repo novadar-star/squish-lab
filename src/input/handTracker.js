@@ -1,8 +1,6 @@
 import { clamp } from '../core/math.js';
 import { HAND_COLORS } from '../config/palette.js';
-
-const MEDIAPIPE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+import { HandFinder } from './handFinder.js';
 
 const FINGERTIPS = [8, 12, 16, 20];
 const PALM = [0, 5, 9, 13, 17];
@@ -14,6 +12,18 @@ const GRIP_OFF = 0.22;         // ...and it lets go below this
 const LOST_AFTER_MS = 250;     // how long a hand can drop out before it lets go
 const FIST_CURL = 0.95;        // fingertip-to-wrist distance (in palm lengths) of a closed fist
 const OPEN_CURL = 1.85;        // ...and of a relaxed open hand
+const HELP_AFTER_MS = 5000;    // no hand for this long: say what helps
+
+/** What to tell someone while the camera is on, so waiting never looks like it's broken. */
+export function guideFor({ camera, loaded, ready, hand, everSeen, squeezed, waited }) {
+  if (!camera) return { step: 'camera', text: 'Allow the camera to use your hands.' };
+  if (!ready) return loaded < 1
+    ? { step: 'loading', text: `Getting hand control ready: ${Math.floor(loaded * 100)}%`, share: loaded }
+    : { step: 'loading', text: 'Almost ready. Hold up a hand.', share: 1 };
+  if (hand) return squeezed ? { step: 'found', text: '' } : { step: 'found', text: 'Got your hand! Make a fist to squish.' };
+  if (waited > HELP_AFTER_MS) return { step: 'help', text: 'No hand yet. Show your whole palm, a little further back, in good light.' };
+  return { step: 'looking', text: everSeen ? 'Lost your hand. Hold it up again.' : 'Hold up a hand, palm to the camera.' };
+}
 
 /** Says what actually went wrong with the camera, and what to do about it. */
 export function cameraErrorMessage(e, secure = globalThis.isSecureContext !== false) {
@@ -42,13 +52,14 @@ export class HandTracker {
    * @param overlay   <canvas> drawn over the video with the hand skeletons
    * @param squishy   core/squishy.js instance
    * @param viewport  () => ({ width, height }) of the stage, for mapping palm position
-   * @param onStatus  (message, isError) => void
+   * @param onStatus  (message, isError) => void, only for errors and for clearing them
+   * @param onGuide   ({ step, text, share? } | null) => void, what to do next (see guideFor)
    * @param onHands   (hands) => void, called every tracked frame
    */
-  constructor({ video, overlay, squishy, viewport, onStatus, onHands }) {
-    Object.assign(this, { video, overlay, squishy, viewport, onStatus, onHands });
+  constructor({ video, overlay, squishy, viewport, onStatus, onGuide = () => {}, onHands, finder = new HandFinder() }) {
+    Object.assign(this, { video, overlay, squishy, viewport, onStatus, onGuide, onHands, finder });
     this.active = false;
-    this.landmarker = null;
+    this.looking = false; // a frame is being looked at right now
     this.stream = null;
     this.lastVideoTime = -1;
     this.hands = { Left: newHand(), Right: newHand() };
@@ -56,33 +67,51 @@ export class HandTracker {
 
   get trackedHands() { return Object.values(this.hands); }
 
+  /** Starts downloading the model before anyone asks for it. */
+  warm() { this.finder.warm(); }
+
   async start() {
-    this.onStatus('Starting camera…');
+    const guide = this.guide = { camera: false, loaded: 0, ready: false, hand: false, everSeen: false, squeezed: false, waited: 0 };
+    this.onStatus('');
+    this.#tell();
+    if (!navigator.mediaDevices?.getUserMedia) { this.stop(); this.onStatus(cameraErrorMessage(new Error('unsupported')), true); return false; }
+    // both at once: the model arrives while the person is still answering the camera question
+    const model = this.finder.start((share) => { guide.loaded = share; this.#tell(); }).then(() => true, () => false);
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
     } catch (e) {
+      this.stop();
       this.onStatus(cameraErrorMessage(e), true);
       return false;
     }
     this.video.srcObject = this.stream;
     await this.video.play().catch(() => {});
-    this.onStatus('Loading hand tracking…');
-    try {
-      this.landmarker ??= await this.#loadModel();
-    } catch {
+    guide.camera = true;
+    this.#tell();
+    if (!await model) {
       this.stop();
       this.onStatus('Hand tracking didn’t load. Check your connection and try again.', true);
       return false;
     }
+    guide.ready = true;
     this.active = true;
-    this.onStatus('Make a fist to squeeze.');
+    this.lastHandAt = performance.now();
+    this.#tell();
     requestAnimationFrame(() => this.#loop());
     return true;
   }
 
+  #tell() {
+    const next = this.guide && guideFor(this.guide);
+    if (next?.text === this.told?.text && next?.step === this.told?.step) return;
+    this.told = next;
+    this.onGuide(next);
+  }
+
   stop() {
     this.active = false;
+    this.guide = this.told = null;
+    this.onGuide(null);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     for (const key of Object.keys(this.hands)) {
@@ -92,32 +121,28 @@ export class HandTracker {
     this.onHands(this.hands);
   }
 
-  async #loadModel() {
-    const vision = await import(`${MEDIAPIPE}/vision_bundle.mjs`);
-    const files = await vision.FilesetResolver.forVisionTasks(`${MEDIAPIPE}/wasm`);
-    const create = (delegate) => vision.HandLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: MODEL, delegate },
-      runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-    return create('GPU').catch(() => create('CPU'));
-  }
-
   #loop() {
     if (!this.active) return;
     requestAnimationFrame(() => this.#loop());
     const v = this.video;
-    if (v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
+    if (this.looking || v.readyState < 2 || v.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = v.currentTime;
-    let result;
-    try { result = this.landmarker.detectForVideo(v, performance.now()); } catch { return; }
+    this.looking = true;
+    this.finder.find(v, performance.now()).catch(() => null).then((result) => {
+      this.looking = false;
+      if (result && this.active) this.#see(result);
+    });
+  }
 
+  #see(result) {
+    const v = this.video;
     const vw = v.videoWidth || 640, vh = v.videoHeight || 480;
     const g = this.overlay.getContext('2d');
     if (this.overlay.width !== vw) { this.overlay.width = vw; this.overlay.height = vh; }
     g.clearRect(0, 0, vw, vh);
 
     const now = performance.now(), seen = new Set();
-    (result?.landmarks || []).forEach((landmarks, i) => {
+    (result.landmarks || []).forEach((landmarks, i) => {
       const key = this.#handKey(result, i, seen);
       this.#updateHand(key, landmarks, vw, vh, now);
       this.#drawSkeleton(g, landmarks, vw, vh, HAND_COLORS[key]);
@@ -128,6 +153,11 @@ export class HandTracker {
         hand.grip *= 0.8;
       }
     }
+    const guide = this.guide, some = this.trackedHands.some((h) => h.seen);
+    if (some) this.lastHandAt = now;
+    guide.hand = some; guide.everSeen ||= some; guide.waited = now - this.lastHandAt;
+    guide.squeezed ||= Object.keys(this.hands).some((key) => this.squishy.isHeld('hand' + key));
+    this.#tell();
     this.onHands(this.hands);
   }
 

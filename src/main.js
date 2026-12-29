@@ -10,10 +10,10 @@ import { Renderer } from './render/renderer.js';
 import { bindPointerInput } from './input/pointer.js';
 import { HandTracker } from './input/handTracker.js';
 import { setPortraits } from './render/thumbnail.js';
-import { drawSquishyCards, buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
+import { buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
 import { bindToggle, bindSegmented } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
-import { renderCameraStatus, renderHands } from './ui/panels.js';
+import { renderCameraStatus, renderGuide, renderHands } from './ui/panels.js';
 import { buzz, hapticsSupported } from './ui/haptics.js';
 import { decodeShare, encodeShare, shareSquishy } from './ui/share.js';
 import { SquishCounter, milestoneMessage } from './ui/counter.js';
@@ -28,6 +28,7 @@ import { characterFor, CHARACTER_BY_ID, BEFRIEND_SQUISHES, quirkFor, quirkSenten
 import { Mood } from './characters/mood.js';
 import { Collection } from './characters/collection.js';
 import { bindShelf, renderTag } from './ui/shelf.js';
+import { Goals, slimeOfTheDay } from './core/goals.js';
 import { characterVoice } from './audio/characterVoices.js';
 import { drawCharacterCard, shareCard } from './media/card.js';
 
@@ -60,7 +61,8 @@ const sound = new SoundDriver(audio, squishy, {
   onCrunch: (i, coat) => {
     if (coat) renderer.shed(squishy, i); // pieces break off with the sound
     if (settings.haptics) buzz(i);
-    if (squishy.filling.crush && !REDUCED.matches) squishy.jolt(i * squishy.filling.crush); // you see each crunch, not just hear it
+    goals.count('crunch');
+    if (squishy.crush && !REDUCED.matches) squishy.jolt(i * squishy.crush); // you see each crunch, not just hear it
   },
 });
 const renderer = new Renderer($('stage-canvas'));
@@ -75,6 +77,28 @@ const dismissHint = () => {
   setTimeout(() => { $('hint').hidden = true; measureInsets(); }, 450);
 };
 const toast = createToaster($('toast'));
+
+// ---- a small goal for each pair, and a slime of the day ----
+const goalLine = $('goal');
+let goalSeen = '';
+const goals = new Goals({
+  squishies: SQUISHIES, fillings: FILLINGS,
+  onProgress: ({ text, share, finished, today, stamped }) => {
+    const shown = `${text}|${Math.round(share * 100)}|${finished}|${today}|${stamped}`;
+    if (shown === goalSeen) return;
+    goalSeen = shown;
+    goalLine.querySelector('.goal-text').textContent = finished ? `${text}: done` : text;
+    goalLine.querySelector('.goal-today').hidden = !today || stamped;
+    goalLine.dataset.done = String(finished);
+    goalLine.querySelector('.goal-bar i').style.transform = `scaleX(${share})`;
+  },
+  onDone: ({ first, stamp, stamps, pairs }) => {
+    if (stamp) toast(`Slime of the day finished. ${stamps === 1 ? 'Your first stamp!' : `${stamps} stamps so far.`} A new one arrives tomorrow.`, 4600);
+    else toast(first ? `So satisfying. ${pairs === 1 ? 'First goal done!' : `${pairs} different goals done.`}` : 'So satisfying. Done again!', 3400);
+    audio.click(true); setTimeout(() => audio.click(true), 110);
+    if (!REDUCED.matches) squishy.jiggle(260);
+  },
+});
 const counter = new SquishCounter();
 
 // site-wide visitor count, shown as a packaging serial ("No. 01204") in the stage corner
@@ -94,6 +118,7 @@ function startAudio() {
   if (started) return;
   started = true;
   startScreen.classList.add('gone');
+  if (!fromLink && !goals.stamped) setTimeout(() => toast(`Slime of the day: ${slimeOfTheDay(SQUISHIES).jar.label}`, 3400), 2600);
 }
 if (shared) {
   $('start-title').textContent = `Squish this ${SQUISHIES[settings.type].name.toLowerCase()}`;
@@ -179,6 +204,7 @@ squishy.on('press', (c) => {
   const milestone = counter.add();
   if (milestone) toast(milestoneMessage(milestone), 3200);
 });
+squishy.on('press', (c) => { if (c.id !== 'preview' && !c.imprint) goals.count('press'); });
 const uiClick = (high) => audio.click(high);
 
 /** A short automatic squish so a new choice is heard right away. */
@@ -196,6 +222,7 @@ function syncLabels() {
   // squishies without a face (cat paw, dice) hide the option instead of showing a dead switch
   $('face-toggle').closest('.row').hidden = !squishy.type.face;
   syncCharacter();
+  goals.set(settings.type, settings.filling);
 }
 
 // ---- a fresh layer of wax ----
@@ -203,6 +230,7 @@ $('new-coat').addEventListener('click', () => {
   startAudio();
   uiClick(true);
   squishy.shell?.renew();
+  goals.restart();
   squishy.refreshSurface();
   renderer.studio?.loose.clear();
 });
@@ -239,6 +267,7 @@ buildSquishyPicker(typeList, SQUISHIES, (key) => {
   startAudio();
   returnTo = null;
   selectType(key);
+  if (squishy.type.start && squishy.type.start !== settings.filling) selectFilling(squishy.type.start); // a slime opens as itself
   syncLabels();
   persist();
   preview(260, 0.75);
@@ -360,6 +389,32 @@ for (const chip of [$('chip-type'), $('chip-filling')]) {
   });
 }
 
+// ---- hide every button (H): just the squishy, for squishing in peace or filming ----
+const app = document.querySelector('.app'), showButtons = $('show-buttons');
+let quietTimer = 0, panelBefore = true;
+const wake = () => {
+  if (!app.dataset.clean) return;
+  app.dataset.clean = 'on';
+  clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => { if (app.dataset.clean) app.dataset.clean = 'quiet'; }, 2500);
+};
+function setClean(on) {
+  if (on === !!app.dataset.clean) return;
+  showButtons.hidden = !on;
+  if (on) { panelBefore = settings.panelOpen; app.dataset.clean = 'on'; wake(); } else { delete app.dataset.clean; clearTimeout(quietTimer); }
+  if (!PHONE.matches) setPanelOpen(on ? false : panelBefore);
+  if (on) showButtons.focus({ preventScroll: true }); else $('clean-toggle').focus({ preventScroll: true });
+  requestAnimationFrame(measureInsets);
+  markDirty();
+}
+$('clean-toggle').addEventListener('click', () => { startAudio(); setClean(true); });
+showButtons.addEventListener('click', () => setClean(false));
+for (const type of ['pointermove', 'pointerdown']) window.addEventListener(type, wake, { passive: true });
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
+  setClean(!app.dataset.clean);
+});
+
 // ---- sound on/off (M) ----
 const soundButton = $('sound-toggle');
 function setMuted(muted) {
@@ -425,18 +480,22 @@ const tracker = new HandTracker({
   overlay: $('camera-overlay'),
   squishy,
   viewport: () => ({ width: renderer.width, height: renderer.height }),
-  onStatus: (msg, isError) => renderCameraStatus($('camera-status'), msg, isError),
+  onStatus: (msg, isError) => { renderCameraStatus($('camera-status'), msg, isError); if (isError) toast(msg, 5000); },
+  onGuide: (guide) => renderGuide($('camera-guide'), guide),
   onHands: (hands) => renderHands(handEls, hands),
 });
 const cameraOn = (on) => {
   $('camera-quick').setAttribute('aria-pressed', String(on));
   $('camera-quick').lastElementChild.textContent = on ? 'Stop hands' : 'Use hands';
 };
-$('camera-quick').addEventListener('click', () => {
-  setPanelOpen(true); // status and grip meters live there
-  $('camera-button').closest('.group').scrollIntoView({ block: 'nearest' });
-  $('camera-button').click();
-});
+$('camera-quick').addEventListener('click', () => $('camera-button').click()); // the camera picture says what to do next
+// get the hand model early: when someone reaches for the button, or once a computer with a camera has had its first squish
+for (const id of ['camera-quick', 'camera-button']) for (const type of ['pointerenter', 'focus', 'pointerdown']) $(id).addEventListener(type, () => inApp || tracker.warm(), { passive: true, once: true });
+$('start').addEventListener('click', () => setTimeout(async () => {
+  if (inApp || navigator.connection?.saveData || !matchMedia('(pointer: fine)').matches) return;
+  const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? [];
+  if (devices.some((d) => d.kind === 'videoinput')) (await import('./input/handModel.js')).prefetch();
+}, 9000), { once: true });
 $('camera-button').addEventListener('click', async () => {
   const button = $('camera-button');
   uiClick(true);
@@ -462,6 +521,7 @@ $('camera-button').addEventListener('click', async () => {
 
 // ---- keep the squishy clear of the title and buttons, whatever their size (long names wrap on small phones) ----
 function measureInsets() {
+  if (app.dataset.clean) { renderer.setInsets(28, 28); return; }
   const st = stage.getBoundingClientRect();
   const title = document.querySelector('.hud-title').getBoundingClientRect();
   const lowest = Math.min(
@@ -481,25 +541,22 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 let last = performance.now();
-let frameCount = 0, dirty = true, lastFace = '';
+let dirty = true, lastFace = '';
 const markDirty = () => { dirty = true; };
 ['click', 'input', 'resize'].forEach((type) => window.addEventListener(type, markDirty, { passive: true }));
 REDUCED.addEventListener?.('change', markDirty);
 
 /**
- * Drawing is the expensive part. When the squishy is at rest it only breathes, so draw at
- * half rate; with reduced motion it doesn't breathe at all, so don't redraw until something changes.
+ * Drawing is the expensive part, so nothing is drawn while nothing changes: a squishy at rest costs no power.
  */
 function shouldDraw() {
   if (dirty || tracker.active || record.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
-  if (REDUCED.matches) return false;
-  return frameCount % 2 === 0;
+  return false;
 }
 
 function frame(now) {
   const elapsed = (now - last) / 1000, dt = Math.min(0.05, elapsed);
   last = now;
-  frameCount++;
   renderer.tick(dt);
   squishy.R = renderer.fit(squishy.type, squishy.extent);
   const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
@@ -508,7 +565,6 @@ function frame(now) {
   squishy.fadeCracks(dt);
 
   renderer.keepPace(elapsed);
-  renderer.sway(hover, dt, REDUCED.matches);
   if (renderer.moving) dirty = true;
   const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
   const watch = hover ?? (touchAt && now - touchAt.t < 2500 ? touchAt.at : null);
@@ -519,7 +575,7 @@ function frame(now) {
   const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer, squishy.stretch.amount);
   if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
   for (const event of mood.takeEvents()) onQuirk(event);
-  const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;
+  const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(1)}${expr.look[1].toFixed(1)}`;
   if (faceKey !== lastFace) { lastFace = faceKey; dirty = true; }   // a new expression must draw, even when the body is still
   if (shouldDraw()) {
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
@@ -527,6 +583,7 @@ function frame(now) {
     const place = renderer.real ? 'bench' : 'paper';
     if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
+  goals.update(dt, { held: held > 0, waxLeft: squishy.shell?.left });
   const worn = !!squishy.shell && squishy.shell.left < 0.985;
   if ($('new-coat').hidden === worn) $('new-coat').hidden = !worn;
   record.frame(stageInfo());
@@ -545,16 +602,18 @@ setMuted(settings.muted);
 requestAnimationFrame(frame);
 
 // ---- 3D: loads after the page is usable; without WebGL the 2D drawing simply stays ----
-import('./render3d/studio.js').then(({ Studio }) => {
+import('./render3d/studio.js').then(async ({ Studio }) => {
   const studio = new Studio();
+  await studio.prepare({ key: squishy.type.key, type: squishy.type, fillingKey: squishy.filling.key, filling: squishy.filling, color: settings.color });
   renderer.useStudio(studio, new URLSearchParams(location.search).get('quality') === 'high');
   squishy.surface = (x, y) => studio.front(squishy.type.key, squishy.type, x / squishy.R, -y / squishy.R);
   setPortraits((canvas, type, { filling, ...opts }) => {
     if (studio.lost) return false;
-    studio.portrait(canvas, type, FILLINGS[filling] ?? FILLINGS.butter, opts);
+    studio.portrait(canvas, type, FILLINGS[filling ?? type.start] ?? FILLINGS.butter, opts);
     return true;
   });
-  drawSquishyCards(typeList, SQUISHIES, { gently: true });
-  shelf.refresh();
-  document.fonts?.ready.then(() => studio.repaint()); // the butter wrapper is printed with the page's font
+  if (shelf.isOpen) shelf.refresh();
+  // pointing at a card gets that squishy ready, so the ones nobody picks cost nothing
+  typeList.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-v]'); if (b) studio.ready(SQUISHIES[b.dataset.v], !!SQUISHIES[b.dataset.v].start && SQUISHIES[b.dataset.v].start === 'jelly'); }, { passive: true });
+  document.fonts?.ready.then(() => { studio.repaint(); markDirty(); }); // the butter wrapper is printed with the page's font
 }).catch((e) => console.info('Squish Lab: 3D is off, using the 2D look.', e?.message ?? e));

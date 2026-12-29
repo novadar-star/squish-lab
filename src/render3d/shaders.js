@@ -126,7 +126,7 @@ export const SKIN_POSITION = 'vec3 transformed = dPos;';
 export const PIECE_PARS = /* glsl */`
 attribute vec3 aAt, aUp, aSize, aTint;
 attribute float aTurn;
-varying vec3 vTint;
+varying vec3 vTint, vLocal;
 `;
 export const PIECE_NORMAL = /* glsl */`
 vec3 anchor, up;
@@ -135,9 +135,67 @@ vec3 tx = normalize(abs(up.y) < .95 ? cross(vec3(0., 1., 0.), up) : cross(vec3(1
 float ct = cos(aTurn), st = sin(aTurn);
 mat3 basis = mat3(tx * ct + ty * st, ty * ct - tx * st, up);
 vec3 objectNormal = basis * (normal / aSize);
-vTint = aTint; vRest = aAt; vRestN = aUp; vPress = pressAt(aAt); vHigh = dot(anchor, uGround.xyz) + uGround.w;
+vTint = aTint; vLocal = position; vRest = aAt; vRestN = aUp; vPress = pressAt(aAt); vHigh = dot(anchor, uGround.xyz) + uGround.w;
 `;
 export const PIECE_POSITION = 'vec3 transformed = anchor + basis * (position * aSize);';
+
+/* the fine detail of a surface (detail.js), laid on from three sides so it never stretches */
+const DETAIL = /* glsl */`
+uniform sampler2D uDetail;
+vec3 detailAt(vec3 p, vec3 n) {
+  vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z;
+  return texture2D(uDetail, p.zy).rgb * w.x + texture2D(uDetail, p.xz).rgb * w.y + texture2D(uDetail, p.xy).rgb * w.z;
+}
+`;
+
+/** Toppings: what each is made of. Set by KIND_… in studio.js. */
+export const PIECE_FRAGMENT_PARS = /* glsl */`
+varying vec3 vTint, vLocal, vRest;
+varying float vPress;
+float gBump;
+${DETAIL}`;
+export const PIECE_BUMP = /* glsl */`
+vec3 roughen(vec3 n, float h) {
+  vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, n), r2 = cross(n, px);
+  float det = dot(px, r1);
+  return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
+`;
+export const PIECE_COLOR = /* glsl */`
+gBump = 0.;
+#if defined(KIND_CANDY) || defined(KIND_CRUMB) || defined(KIND_FOAM) || defined(KIND_FRUIT)
+{
+  vec3 at = vLocal, side = normalize(vLocal * vLocal * vLocal + 1e-4);
+#ifdef KIND_CANDY
+  // honeycomb candy: bubbles caught inside, some broken open at the surface
+  vec3 d = detailAt(at * .16 + vRest * 3.1, side), deep = detailAt(at * .11 + vRest * 5.7 + .4, side);
+  gBump = -d.r * .007;
+  diffuseColor.rgb *= (.92 + .16 * d.g) * (1. - .20 * d.r);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), .34 * deep.r * (1. - d.r));
+#endif
+#ifdef KIND_CRUMB
+  vec3 d = detailAt(at * .55 + vRest * 3.1, side);
+  gBump = -d.r * .012 + (d.g - .5) * .020;
+  diffuseColor.rgb *= (.62 + .85 * d.g) * (1. - .45 * d.r);
+#endif
+#ifdef KIND_FOAM
+  vec3 d = detailAt(at * .20 + vRest * 3.1, side);
+  gBump = (d.g - .5) * .010;
+  diffuseColor.rgb *= .90 + .18 * d.g;
+#endif
+#ifdef KIND_FRUIT
+  float r = length(at.xy), way = atan(at.y, at.x);
+  if (vTint.g > vTint.b * 1.6) {
+    // kiwi: pale rays from the middle, wetter and darker between them
+    float ray = texture2D(uDetail, vec2(r * .06, way * .95)).b, thin = .5 + .5 * sin(way * 30.);
+    diffuseColor.rgb *= mix(.74, 1.22, smoothstep(.25, .8, ray * .7 + thin * .3));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .93, .55), .55 * smoothstep(.52, .30, r));
+    gBump = (ray - .5) * .012;
+  } else { vec3 d = detailAt(at * .3, side); gBump = (d.g - .5) * .006; diffuseColor.rgb *= .95 + .09 * d.g; }
+#endif
+}
+#endif
+`;
 
 export const FRAGMENT_PARS = /* glsl */`
 varying vec3 vRest;
@@ -152,10 +210,21 @@ uniform vec4 uStretch;
 ${NOISE}${SHARED}
 uniform highp sampler3D uPeel;   // 1 where the wax shell is gone
 uniform float uWorn;             // 0 while the shell is whole
-float gHeight, gOcc, gCrack, gFace, gBare;
+uniform vec4 uStuff;             // the fine detail: scale, then how much bubble, strand and grain
+float gHeight, gOcc, gCrack, gFace, gBare, gRough;
 vec2 gLean;
 uniform vec2 uSettle;
 uniform vec3 uBounce;        // light coming back up off the tray
+${DETAIL}/* glitter: flat flakes set in the gel, each tilted its own way, so they flash one by one as the view or the body moves.
+   Returns the flake's color, and in w how much of it you see. */
+float gFlake; vec3 gSpark;
+vec4 flakes(vec3 p, float size, vec3 toEye) {
+  vec3 q = p / size, i = floor(q), r = vec3(h13(i), h13(i + 31.7), h13(i + 67.3)), d = fract(q) - .3 - .4 * r;
+  float seen = smoothstep(.30, .20, length(d)) * step(.34, r.x);
+  float flash = pow(abs(dot(normalize(r - .5), normalize(toEye + vec3(.35, .8, .5)))), 9.);
+  vec3 hue = .5 + .5 * cos(6.283 * (r.y + vec3(0., .33, .67)));
+  return vec4(mix(vec3(1.), hue, .38) * (.60 + 3.2 * flash), seen);
+}
 /* unrolls the body from its front and top, so cracks keep their size wherever you press */
 vec2 unroll(vec3 p) {
   if (uHole > 0.) return p.xy;
@@ -208,11 +277,22 @@ body = mix(body, deep, .55 * smoothstep(0., 1., press));
 float grain = noise3(vRest * uLook.z) * .6 + noise3(vRest * uLook.z * 2.3) * .4;
 float pore = smoothstep(.62, .82, noise3(vRest * uLook.z * 1.5 + 9.));
 float dry = 1. - .85 * max(uFill.y, uFill.z);
+// what the surface is made of: air bubbles that broke open, strands where it was pulled, fine grain
+vec3 stuff = detailAt(vRest * uStuff.x, vRestN), close = detailAt(vRest * uStuff.x * 2.7 + .37, vRestN);
+float bubble = max(stuff.r, close.r * .75) * uStuff.y, strand = (stuff.b - .5) * uStuff.z, tooth = (stuff.g * .5 + close.g * .5 - .5) * uStuff.w;
+gRough = 0.;
 #if defined(DECO_DONUT) || defined(DECO_PAW)
   dry *= 1. - .85 * decal.a;   // glaze and pads are smooth
 #endif
 gHeight += (grain * .0013 - pore * .0020 * (.5 + press)) * uLook.y * dry;
 body *= 1. - pore * .10 * uLook.y * dry * (.4 + press);
+{
+  float show = dry * (1. - decal.a * .7) * (1. - .5 * uFill.x);
+  gHeight += (strand * .022 + tooth * .014 - bubble * .020) * show;
+  body = mix(body, pow(body, vec3(1.7)) * .84, clamp(bubble * .75, 0., 1.) * show);   // light gets lost inside a bubble
+  body *= 1. + (strand * .26 + tooth * .22) * show;
+  gRough = (tooth * .5 - strand * .3 + bubble * .15) * show;
+}
 #ifdef DECO_BUTTER
   // the paper wrapper: crinkled, with a torn top edge
   float paper = decal.a;
@@ -282,6 +362,11 @@ if (uFill.y > .5) {
 if (uFill.z > .5) {
   // jelly: light pools at the bottom, color gathers at the thick edges
   body = mix(pow(body, vec3(1.9)), pow(body, vec3(1.15)), smoothstep(.05, .75, nvw));
+  vec3 toEye = normalize(vViewPosition);
+  vec4 fine = flakes(vRest, .042, toEye), big = flakes(vRest * .93 + 5., .085, toEye);
+  float size = fwidth(vRest.x) + fwidth(vRest.y) + fwidth(vRest.z);   // too far away to make out: fade, so it never flickers
+  fine.w *= 1. - smoothstep(.035, .09, size); big.w *= 1. - smoothstep(.07, .16, size);
+  gSpark = fine.rgb * fine.w + big.rgb * big.w; gFlake = max(fine.w, big.w) * (1. - decal.a);
 }
 if (uFaceBox.w > .5 && vRest.z > 0.) {
   vec2 fd = vRest.xy - uFaceBox.xy, fa = uStretch.xy;
@@ -300,14 +385,18 @@ if (uFill.z > .5) {
   // clear in the middle, deeper toward the edges, where there's more jelly to look through
   float clear = smoothstep(.12, .85, nvw);
   diffuseColor.a = mix(.90, .46, clear);
+  #ifdef DECO_SLIME
+    diffuseColor.a = mix(.96, .84, clear);   // a whole scoop of gel is too thick to see the tub through
+  #endif
   diffuseColor.a = max(diffuseColor.a, max(gFace, decal.a * .82));
   diffuseColor.a = mix(diffuseColor.a, .9, .5 * smoothstep(.3, 1.2, press));
+  gSpark *= 1. - gFace; diffuseColor.a = max(diffuseColor.a, gFlake * .8 * (1. - gFace));
 }
 `;
 
 export const SKIN_ROUGH = /* glsl */`
 roughnessFactor = mix(roughnessFactor, uDecalRough, decal.a * (1. - max(uFill.y, uFill.z)));
-roughnessFactor = clamp(roughnessFactor + gCrack * .35 + gBare * .26 + press * .12 * dry - gFace * .25, .06, 1.);
+roughnessFactor = clamp(roughnessFactor + gCrack * .35 + gBare * .26 + press * .12 * dry + gRough - gFace * .25, .06, 1.);
 `;
 
 /** Light that seems to come through the body: warm at the thin edges, strongest in wet fillings. */
@@ -319,6 +408,7 @@ export const SKIN_GLOW = /* glsl */`
   // near the tray the light comes back up from it
   float upward = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
   totalEmissiveRadiance += diffuseColor.rgb * uBounce * uSettle.y * exp(-vHigh * 1.8) * smoothstep(.35, -.9, upward);
+  if (uFill.z > .5) totalEmissiveRadiance += gSpark * mix(diffuseColor.rgb, vec3(1.), .6) * .7 * gOcc;
   totalEmissiveRadiance += through * glow * (.24 + .55 * pow(1. - nv, 2.) + uFill.z * 1.1 * smoothstep(.55, -.75, vRest.y)) * gOcc * (1. - decal.a * .5);
 }
 `;
@@ -410,7 +500,7 @@ void main() {
 const LIT = /* glsl */`
 uniform sampler2D uLight;
 uniform vec4 uMap;
-uniform vec3 uWindow, uBody, uShade, uEye;
+uniform vec3 uWindow, uBody, uShade, uEye, uMood;
 uniform float uThrough;   // how much light passes through the body and lands colored on the tray
 /* a rounded rectangle: below 0 inside */
 float rect(vec2 p, vec2 half2, float r) { vec2 q = abs(p) - half2 + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
@@ -431,39 +521,44 @@ vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine, float own) {
   c = mix(c * mix(vec3(1.), tone + .30, .55), c, k.r);
   vec3 h = normalize(uWindow + normalize(uEye - at));
   c *= 1. + .16 * own;
-  return c + shine * pow(max(dot(n, h), 0.), 60.) * k.r;
+  return (c + shine * pow(max(dot(n, h), 0.), 60.) * k.r) * uMood;
 }
 `;
 
 export const BENCH_VERTEX = 'varying vec3 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 export const BENCH = /* glsl */`
 varying vec3 vAt;
-uniform vec3 uTile, uTile2, uGrout, uWall;
+uniform vec3 uCloth, uCheck;
 uniform vec4 uTray;        // half x, half z, corner, thickness
 uniform float uBack;
 ${NOISE}${LIT}
 void main() {
-  vec2 p = (vAt.xz + vec2(.52, .30)) / 1.04, cell = floor(p), f = abs(fract(p) - .5);
-  float away = length(vAt.xz - vec2(0., .2)), blur = .010 + .020 * smoothstep(1.2, 4.5, away);
-  vec2 px = fwidth(p) * .9 + blur;
-  // thin grout, a soft rounded edge on every tile, and lines that go out of focus further away
-  vec2 line = smoothstep(vec2(.5 - .013) - px, vec2(.5 - .013) + px, f) * min(vec2(1.), .032 / (px + .016));
-  float grout = max(line.x, line.y);
-#ifdef PLAIN
-  vec3 base = uTile;
-#else
-  vec3 base = mix(uTile, uTile2, h22(cell + 9.).x);
-  base *= .985 + .03 * noise3(vec3(vAt.xz * 26., 1.)) * smoothstep(4., 1., away);
+  // gingham: two sets of woven stripes, full color where they cross. Edges blur with distance.
+  vec2 p = vAt.xz / .40 + .25, w = fwidth(p) * 1.2 + .035, f = abs(fract(p) - .5);
+  vec2 stripe = 1. - smoothstep(vec2(.25) - w, vec2(.25) + w, f);
+  stripe = mix(stripe, vec2(.5), smoothstep(.25, .6, w));
+  float away = length(vAt.xz - vec2(0., .2));
+  vec3 base = mix(uCloth, uCheck, (stripe.x + stripe.y) * .34);
+#ifndef PLAIN
+  // the weave, and folds too soft to notice on their own
+  // yarns going over and under each other: each one is round, and dips where the other crosses it
+  vec2 y = vAt.xz * 34., yarn = abs(fract(y) - .5) * 2., cell = floor(y);
+  float over = mod(cell.x + cell.y, 2.), clear = 1. - smoothstep(.25, .8, max(fwidth(y.x), fwidth(y.y)));
+  float round = over > .5 ? 1. - yarn.x * yarn.x : 1. - yarn.y * yarn.y, dip = over > .5 ? yarn.y : yarn.x;
+  float thread = round * (1. - .55 * dip * dip), slub = h13(vec3(over > .5 ? cell.x : cell.y, over, 3.)) - .5;
+  base *= mix(1., (.80 + .32 * thread) * (1. + .10 * slub), clear);
+  // soft creases left from folding
+  float crease = noise3(vec3(vAt.xz * vec2(1.1, 1.9), 4.)), wrinkle = ridge(vec3(vAt.xz * .9 + 3., 2.));
+  base *= 1. + .13 * (crease - .5) - .07 * smoothstep(.22, .0, wrinkle);
 #endif
-  base = mix(base, uGrout, grout * .85);
   float d = rect(vAt.xz, uTray.xy, uTray.z), cast2 = rect(vAt.xz - vec2(.05, .02), uTray.xy, uTray.z);
   float open = 1. - .34 * exp(-max(d, 0.) * 11.) - .16 * exp(-max(d, 0.) * 2.6);
   vec3 c = lit(base, vec3(0., 1., 0.), vAt, open, 0., 0.);
   c *= mix(vec3(.88, .80, .82), vec3(1.), smoothstep(-.02, .075, cast2));
   // light pools near the window side and falls away, and the far edge melts into the wall
-  c *= mix(vec3(.93, .895, .90), vec3(1.035), smoothstep(4.2, .4, length((vAt.xz - vec2(-.7, -.3)) * vec2(.9, 1.))));
-  c = mix(c, uWall * vec3(.92, .84, .845), smoothstep(2.1, .3, vAt.z - uBack));
-  gl_FragColor = vec4(c, smoothstep(0., 1.0, vAt.z - uBack)); // no hard line where the bench meets the wall
+  c *= mix(vec3(.93, .89, .85), vec3(1.035), smoothstep(4.2, .4, length((vAt.xz - vec2(-.7, -.3)) * vec2(.9, 1.))));
+  c *= mix(vec3(.66, .54, .46), vec3(1.), smoothstep(0., .55, vAt.z - uBack)); // the shade under the wall
+  gl_FragColor = vec4(c, 1.);
   #include <colorspace_fragment>
 }
 `;
@@ -476,13 +571,54 @@ export const PROP = /* glsl */`
 varying vec3 vAt, vN, vColor;
 varying float vShine;
 uniform float uOwn;       // 1 for props: they would otherwise darken themselves with their own shadow
-${LIT}
+uniform vec3 uTint;
+${NOISE}${LIT}
 void main() {
-  vec3 n = normalize(vN);
+  vec3 n = normalize(vN), base = vColor;
+#ifdef TINTED
+  base *= uTint;
+#endif
   if (dot(n, uEye - vAt) < 0.) n = -n;
-  gl_FragColor = vec4(lit(vColor, n, vAt, 1., vShine, uOwn), 1.);
+#ifdef WOOD
+  // planks running left to right, with long grain and a few darker streaks
+  float plank = floor(vAt.z / .46 + .5), seam = abs(fract(vAt.z / .46 + .5) - .5);
+  vec3 g = vec3(vAt.x * 1.3 + plank * 7.3, vAt.y * 9., vAt.z * 13. + plank * 3.1);
+  float grain = noise3(g + 1.6 * noise3(g * vec3(.7, 1., .35))), fine = noise3(vec3(vAt.x * 5., vAt.y * 40., vAt.z * 110.));
+  base *= mix(vec3(.66, .56, .46), vec3(1.14, 1.12, 1.08), smoothstep(.18, .78, grain)) * (.86 + .26 * fine) * (.96 + .08 * fract(plank * .37));
+  base *= 1. - .30 * smoothstep(.74, .84, noise3(vec3(vAt.x * 7. + plank * 5., vAt.y * 30., vAt.z * 170.)));   // open pores along the grain
+  base *= 1. - .45 * smoothstep(.486, .498, seam) * step(vAt.y, .02);
+  n = normalize(n + vec3(0., 0., .16) * (grain - .5) + vec3(0., 0., .10) * (fine - .5));
+#endif
+  gl_FragColor = vec4(lit(base, n, vAt, 1., vShine, uOwn), 1.);
   #include <colorspace_fragment>
 }
 `;
 export const BACKDROP = 'varying vec2 vUv; uniform sampler2D uPicture; void main() { gl_FragColor = vec4(texture2D(uPicture, vUv).rgb, 1.); }';
 export const BACKDROP_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
+
+/** The clear tub: nearly invisible face on, white and shiny toward its edges, with the window mirrored in it. */
+export const TUB_VERTEX = 'varying vec3 vAt, vN; varying vec2 vUv; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }';
+export const TUB_FRAGMENT = /* glsl */`
+varying vec3 vAt, vN;
+uniform vec3 uEye, uMood;
+void main() {
+  vec3 n = normalize(vN), e = normalize(uEye - vAt);
+  float rim = pow(1. - abs(dot(n, e)), 2.2), side = atan(n.x, n.z);
+  // two tall reflections of the window, and a thin one on the far side
+  float shine = smoothstep(.10, .03, abs(side + .72)) + .8 * smoothstep(.05, .01, abs(side + .52)) + .5 * smoothstep(.05, .01, abs(side - .95));
+  gl_FragColor = vec4(uMood, clamp(.07 + .55 * rim + .50 * shine, 0., .9));
+  #include <colorspace_fragment>
+}
+`;
+export const LABEL_FRAGMENT = /* glsl */`
+varying vec3 vAt, vN;
+varying vec2 vUv;
+uniform sampler2D uPrint;
+uniform vec3 uWindow, uMood;
+void main() {
+  vec4 c = texture2D(uPrint, vUv);
+  if (c.a < .5) discard;
+  gl_FragColor = vec4(pow(c.rgb, vec3(2.2)) * (.80 + .28 * max(dot(normalize(vN), uWindow), 0.)) * uMood, 1.);
+  #include <colorspace_fragment>
+}
+`;

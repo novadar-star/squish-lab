@@ -45,7 +45,7 @@ export function warpPoint(q, pulls, sigma) {
  */
 export function createFrame(ctx, squishy, look, time) {
   const { type, filling } = squishy;
-  const breath = look.still ? 1 : 1 + 0.008 * Math.sin(time * 1.7);
+  const breath = 1;
   const sq = squishy.squash;
   const sx = (1 + SPREAD * sq) * breath;           // wider…
   const sy = (1 - FLATTEN * sq) * breath;          // …and shorter when pressed

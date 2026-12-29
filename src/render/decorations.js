@@ -17,6 +17,34 @@ function flour(f) {
   }
 }
 
+/** Slime: soft folds winding up the heap, and its toppings as simple dots. */
+function slime(f) {
+  const { ctx, C, Rs, toon } = f;
+  ctx.lineCap = 'round'; ctx.lineWidth = lineWidth(f) * (toon ? 1 : 2.2); ctx.strokeStyle = toon ? f.ink() : f.col(-14, 1, 2);
+  for (const [y, w] of [[-0.42, 0.55], [-0.08, 0.9], [0.28, 1.0]]) {
+    ctx.beginPath(); ctx.moveTo(C[0] - w * Rs, C[1] + (y + 0.16) * Rs);
+    ctx.quadraticCurveTo(C[0], C[1] + (y + 0.30) * Rs, C[0] + w * Rs, C[1] + (y - 0.12) * Rs); ctx.stroke();
+  }
+  const t = f.type.toppings[0], big = t.size[1] > 0.1;
+  for (let i = 0; i < (big ? 7 : 16); i++) {
+    const a = i * 2.4, r = 0.62 * Math.sqrt((i + 0.6) / (big ? 7 : 16)), s = Math.max(0.05, t.size[1] * 0.9);
+    f.dot(C[0] + Math.cos(a) * r * Rs, C[1] + (Math.sin(a) * r * 0.55 - 0.30) * Rs, s * Rs, t.tints[i % t.tints.length]);
+  }
+}
+
+/** The tub under a slime, drawn before the body so the heap hangs over its rim. Squeezing doesn't move it. */
+export function drawTub(f) {
+  if (!f.type.jar) return;
+  const { ctx, C, toon } = f, R = f.squishy.R, x = C[0], top = C[1] + 0.25 * R, foot = C[1] + 1.20 * R, r = 0.12 * R;
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 0.82 * R, top); ctx.lineTo(x - 0.70 * R, foot - r); ctx.quadraticCurveTo(x - 0.68 * R, foot, x - 0.56 * R, foot);
+  ctx.lineTo(x + 0.56 * R, foot); ctx.quadraticCurveTo(x + 0.68 * R, foot, x + 0.70 * R, foot - r); ctx.lineTo(x + 0.82 * R, top); ctx.closePath();
+  ctx.fillStyle = '#fffaf1'; ctx.fill(); ctx.lineWidth = lineWidth(f); ctx.strokeStyle = toon ? f.ink() : f.col(-20, 1, 1); ctx.stroke();
+  ctx.fillStyle = f.type.jar.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${0.135 * R}px "Mochiy Pop One", sans-serif`;
+  ctx.fillText(f.type.jar.label, x, foot - 0.17 * R, 1.2 * R);
+  ctx.restore();
+}
+
 function butter(f) {
   const { ctx, C, Rs, toon } = f;
   const top = C[1] + Rs * 0.12;
@@ -218,7 +246,7 @@ function berryLeaves(f) {
   ctx.restore();
 }
 
-const SURFACE = { flour, butter, bun, donut, paw, berry, cube };
+const SURFACE = { slime, flour, butter, bun, donut, paw, berry, cube };
 const OVERLAYS = { berry: berryLeaves };
 
 export function drawSurface(f) { SURFACE[f.type.deco]?.(f); }

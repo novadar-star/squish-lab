@@ -14,6 +14,11 @@ const CURVES = {
     const k = 0.92 + 0.32 * Math.max(0, s) ** 5 - 0.07 * Math.max(0, -s) ** 2;
     return [c * k * (1 - 0.12 * Math.max(0, s)), s * k];
   },
+  // a heap of slime: wide and flat underneath, drawn up toward the top
+  mound: () => (t) => {
+    const c = Math.cos(t), s = Math.sin(t), high = Math.max(0, -s);
+    return [c * (1.08 - 0.20 * high ** 1.5), s < 0 ? s * 0.98 : s * 0.72];
+  },
   // superellipse: n = 2 is an ellipse, higher n gets boxier
   super: ({ ax, ay, n }) => {
     const e = 2 / n;

@@ -1,11 +1,13 @@
 import * as T from '../../vendor/three/three.js';
-import { COLORS, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
-import { propFor } from './props.js';
+import { COLORS, EVENING_LIGHT, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
+import { ROOM, isEvening, paintRoom } from './room.js';
+import { TUB } from '../config/bodies3d.js';
+import { hoop, propFor } from './props.js';
 import { MAX_LOOSE } from './loose.js';
 import * as glsl from './shaders.js';
 
 /**
- * The lab bench the squishy sits on: tiles, tray, props and the blurred wall, plus the shadow that
+ * The table the squishy sits on: cloth, tray, props and the room behind it, plus the shadow that
  * the squished body really casts.
  *
  * The shadow works in three small steps. The body is flattened onto the tray along the window light and
@@ -14,7 +16,6 @@ import * as glsl from './shaders.js';
  * that doesn't depend on the size of the screen.
  */
 const MAP = [0.28, 0.12, 2.5, 2.4]; // the lit area: center x, z, half its size, tallest height kept
-const BELOW = 1.5; // the wall goes on behind the bench, so its edge can fade
 const linear = (hex) => new T.Color(hex);
 
 export class Bench {
@@ -25,25 +26,26 @@ export class Bench {
     this.uniforms = {
       uLight: { value: null }, uMap: { value: new T.Vector4(...MAP) },
       uWindow: { value: new T.Vector3(wx / l, wy / l, wz / l) }, uEye: { value: new T.Vector3() },
-      uBody: { value: new T.Color() }, uShade: { value: linear(COLORS.shade) }, uThrough: { value: 0 },
+      uBody: { value: new T.Color() }, uShade: { value: linear(COLORS.shade) }, uThrough: { value: 0 }, uMood: { value: linear('#ffffff') },
     };
     const lit = (o) => new T.ShaderMaterial({ ...o, uniforms: { ...o.uniforms, ...this.uniforms } });
 
-    this.wall = new T.Mesh(new T.PlaneGeometry(26, 8), new T.ShaderMaterial({ vertexShader: glsl.BACKDROP_VERTEX, fragmentShader: glsl.BACKDROP, uniforms: { uPicture: { value: wallPicture() } } }));
-    this.wall.position.set(0, 4 - BELOW - TRAY.thick, WALL_Z);
-    const top = new T.PlaneGeometry(26, 14).rotateX(-Math.PI / 2);
+    this.wall = new T.Mesh(new T.PlaneGeometry(ROOM.width, ROOM.height), new T.ShaderMaterial({ vertexShader: glsl.BACKDROP_VERTEX, fragmentShader: glsl.BACKDROP, uniforms: { uPicture: { value: null } } }));
+    this.wall.position.set(0, ROOM.height / 2 - ROOM.below - TRAY.thick, WALL_Z);
+    const deep = 13, top = new T.PlaneGeometry(26, deep).rotateX(-Math.PI / 2);
     this.top = new T.Mesh(top, lit({
-      vertexShader: glsl.BENCH_VERTEX, fragmentShader: glsl.BENCH, transparent: true,
+      vertexShader: glsl.BENCH_VERTEX, fragmentShader: glsl.BENCH,
       uniforms: {
-        uTile: { value: linear(COLORS.tile) }, uTile2: { value: linear(COLORS.tile2) }, uGrout: { value: linear(COLORS.grout) }, uWall: { value: linear(COLORS.wall) },
+        uCloth: { value: linear(COLORS.cloth) }, uCheck: { value: linear(COLORS.check) },
         uTray: { value: new T.Vector4(TRAY.x, TRAY.z, TRAY.corner, TRAY.thick) }, uBack: { value: WALL_Z },
       },
     }));
-    this.top.position.set(0, -TRAY.thick, WALL_Z + 7);
-    this.solid = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 0 } } });
+    this.top.position.set(0, -TRAY.thick, WALL_Z + deep / 2);
+    this.solid = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, defines: { WOOD: 1 }, uniforms: { uOwn: { value: 0 } } });
     this.propLook = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 1 } } });
     this.tray = new T.Mesh(tray(), this.solid);
     this.group.add(this.wall, this.top, this.tray);
+    this.labels = new Map(); // label text → texture
     this.group.traverse((m) => { m.frustumCulled = false; });
 
     // ---- shadow ----
@@ -64,6 +66,18 @@ export class Bench {
     this.quad.frustumCulled = false;
     this.screen.add(this.quad);
     this.setDetail(320, 32);
+    const asked = new URLSearchParams(globalThis.location?.search).get('time'); // ?time=day or ?time=evening, for screenshots
+    this.setEvening(asked ? asked === 'evening' : isEvening(new Date().getHours()));
+  }
+
+  /** Daylight, or lamps on. */
+  setEvening(evening) {
+    if (this.evening === evening) return;
+    this.evening = evening;
+    const u = this.wall.material.uniforms.uPicture, picture = new T.CanvasTexture(paintRoom(evening));
+    picture.generateMipmaps = false; picture.minFilter = T.LinearFilter;
+    u.value?.dispose(); u.value = picture;
+    this.uniforms.uMood.value.set(evening ? EVENING_LIGHT : '#ffffff');
   }
 
   /** @param size pixels across the shadow map; taps = blur samples per pixel (up to 40) */
@@ -122,12 +136,49 @@ export class Bench {
     if (g) this.prop.geometry = this.propShadow.geometry = g;
   }
 
-  /** A simpler bench for slow devices: flat tiles without the fine texture, and no small prop. */
+  /** The clear tub a slime sits in: the slime inside it, the plastic, its sticker and its shadow. `k` = its size in stage units. */
+  setTub(jar, k, color, at) {
+    if (!this.tub && !jar) return;
+    if (!this.tub) {
+      const { rim, foot, high } = TUB, shell = (a, b, y0, y1, open, arc = [0, Math.PI * 2]) => new T.CylinderGeometry(a, b, y1 - y0, 72, 1, open, ...arc).translate(0, (y0 + y1) / 2, 0);
+      const at2 = (y) => foot + (rim - foot) * (y / high), own = this.uniforms;
+      const inside = new T.Mesh(painted(shell(at2(high * 0.78) - 0.03, foot - 0.03, 0.03, high * 0.78, false), '#ffffff', 0.12), this.tubFill = lit(this, { uOwn: { value: 1 } }, '#ffffff'));
+      const plastic = new T.Mesh(shell(rim, foot, 0, high, true), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.TUB_FRAGMENT, transparent: true, depthWrite: false, uniforms: { uEye: own.uEye, uMood: own.uMood } }));
+      const half = 0.78, sticker = new T.Mesh(shell(at2(high * 0.70) + 0.012, at2(high * 0.10) + 0.012, high * 0.10, high * 0.70, true, [-half, half * 2]), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.LABEL_FRAGMENT, uniforms: { uPrint: { value: null }, uWindow: own.uWindow, uMood: own.uMood } }));
+      const caster = new T.Mesh(shell(rim, foot, 0, high, false), this.plainCaster);
+      this.tub = new T.Group(); this.tub.add(inside, plastic, sticker); // no rim: the heap always covers it
+      this.tubShadow = caster; this.sticker = sticker; plastic.renderOrder = 2; sticker.renderOrder = 3;
+      this.tub.traverse((m) => { m.frustumCulled = false; }); caster.frustumCulled = false;
+      this.group.add(this.tub); this.casters.add(caster);
+    }
+    this.tub.visible = this.tubShadow.visible = !!jar;
+    if (!jar) return;
+    for (const m of [this.tub, this.tubShadow]) { m.scale.setScalar(k); m.position.set(at.x, 0, at.z); }
+    this.tubFill.uniforms.uTint.value.set(color);
+    const id = jar.label + color;
+    if (this.tubKey === id) return;
+    this.tubKey = id;
+    if (!this.labels.has(id)) this.labels.set(id, print(jar, color));
+    this.sticker.material.uniforms.uPrint.value = this.labels.get(id);
+  }
+
+  /** A simpler table for slow devices: cloth without the weave, and no small prop. */
   setPlain(plain) {
     if (!!this.top.material.defines.PLAIN === plain) return;
     if (plain) this.top.material.defines.PLAIN = 1; else delete this.top.material.defines.PLAIN;
     this.top.material.needsUpdate = true;
     this.plain = plain; this.propKey = null;
+  }
+
+  /** Compiles what the shadow needs ahead of time. */
+  async prepare(gl) {
+    const passes = [this.soften, this.smooth].map((m) => new T.Mesh(this.quad.geometry, m)), set = new T.Scene().add(...passes);
+    for (const scene of [this.casters, set]) {
+      gl.setRenderTarget(this.targets[0]);
+      const ready = gl.compileAsync(scene, this.eye);
+      gl.setRenderTarget(null);
+      await ready;
+    }
   }
 
   /** Draws the shadow of the body as it is right now. `rig` holds its place on the tray. */
@@ -149,6 +200,32 @@ export class Bench {
     gl.setRenderTarget(null);
     gl.setClearAlpha(was);
   }
+}
+
+/** The bench material with a color that can change. */
+function lit(bench, uniforms, color) {
+  return new T.ShaderMaterial({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, defines: { TINTED: 1 }, uniforms: { ...bench.uniforms, ...uniforms, uTint: { value: linear(color) } } });
+}
+
+/** Prints a sticker: the slime's name over a little face, on cream paper with a scalloped border in its color. */
+function print({ label, ink }, color) {
+  const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 384, g = c.getContext('2d');
+  const edge = (inset, r, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(inset, inset, W - inset * 2, H - inset * 2, r); g.fill(); };
+  edge(10, 84, '#fffaf0'); edge(30, 68, color); edge(46, 56, '#fffaf0');
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = 124;
+  const font = () => { g.font = `400 ${size}px "Mochiy Pop One", "Arial Rounded MT Bold", system-ui, sans-serif`; };
+  for (font(); g.measureText(label).width > W - 190; font()) size -= 4;
+  g.fillText(label, W / 2, 150);
+  // the face
+  const y = 268;
+  for (const x of [-74, 74]) { g.beginPath(); g.ellipse(W / 2 + x, y, 15, 19, 0, 0, 7); g.fill(); }
+  g.strokeStyle = ink; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(W / 2 - 15, y + 4, 15, 0.1, Math.PI - 0.1); g.stroke(); g.beginPath(); g.arc(W / 2 + 15, y + 4, 15, 0.1, Math.PI - 0.1); g.stroke();
+  g.fillStyle = '#fff'; for (const x of [-79, 69]) { g.beginPath(); g.arc(W / 2 + x, y - 7, 5.5, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(240,120,140,.45)'; for (const x of [-124, 124]) { g.beginPath(); g.ellipse(W / 2 + x, y + 22, 27, 15, 0, 0, 7); g.fill(); }
+  const t = new T.CanvasTexture(c);
+  t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 8;
+  return t;
 }
 
 /** A closed shape swept around a rounded rectangle: `profile` lists [inset from the edge, height]. */
@@ -175,7 +252,7 @@ function tray() {
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return painted(g, COLORS.tray, 0.10);
+  return painted(g, COLORS.tray, 0.07);
 }
 
 /** Shapes for loose pieces, one unit across: three wax flakes (0–2), a sugar crystal (3) and a bead (4). */
@@ -206,48 +283,4 @@ export function painted(g, color, shine = 0) {
   g.setAttribute('aColor', new T.BufferAttribute(a, 3));
   g.setAttribute('aShine', new T.BufferAttribute(new Float32Array(n).fill(shine), 1));
   return g;
-}
-
-/**
- * The wall, a shelf and three glass jars, out of focus. Painted once, then shrunk and grown again,
- * which blurs it the same way in every browser.
- */
-function wallPicture() {
-  const W = 2048, H = 630, unit = W / 26, y = (h) => H - (h + BELOW) * unit; // 26 × 8 stage units
-  let c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  const wall = g.createLinearGradient(0, 0, W, 0);
-  wall.addColorStop(0.30, '#fdf4ef'); wall.addColorStop(0.5, COLORS.wall); wall.addColorStop(0.72, '#f0dcd8');
-  g.fillStyle = wall; g.fillRect(0, 0, W, H);
-  const low = g.createLinearGradient(0, y(0.9), 0, y(0));
-  low.addColorStop(0, 'rgba(226,190,190,0)'); low.addColorStop(1, 'rgba(226,190,190,.6)');
-  g.fillStyle = low; g.fillRect(0, y(0.9), W, H);
-  // the last of the bench, out of focus
-  const far = g.createLinearGradient(0, y(0.12), 0, y(-0.12));
-  far.addColorStop(0, 'rgba(241,217,214,0)'); far.addColorStop(1, 'rgba(241,217,214,1)');
-  g.fillStyle = far; g.fillRect(0, y(0.12), W, H);
-  const shelf = 0.98, x = (u) => W / 2 + u * unit;
-  const shade = g.createLinearGradient(0, y(shelf - 0.1), 0, y(shelf - 0.6));
-  shade.addColorStop(0, 'rgba(190,140,146,.38)'); shade.addColorStop(1, 'rgba(190,140,146,0)');
-  g.fillStyle = shade; g.fillRect(x(-3.9), y(shelf - 0.1), 7.8 * unit, 0.5 * unit);
-  g.fillStyle = COLORS.shelf; g.fillRect(x(-4), y(shelf), 8 * unit, 0.12 * unit);
-  g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x(-4), y(shelf), 8 * unit, 0.03 * unit);
-  for (const [i, [at, w, h, fill]] of [[-1.15, 0.52, 0.72, 0.6], [0.62, 0.44, 0.92, 0.42], [1.36, 0.56, 0.60, 0.7]].entries()) {
-    const left = x(at - w / 2), top = y(shelf + h), wide = w * unit, tall = h * unit, r = 0.09 * unit;
-    const body = () => { g.beginPath(); g.moveTo(left + r, top); g.lineTo(left + wide - r, top); g.quadraticCurveTo(left + wide, top, left + wide, top + r); g.lineTo(left + wide, y(shelf)); g.lineTo(left, y(shelf)); g.lineTo(left, top + r); g.quadraticCurveTo(left, top, left + r, top); };
-    g.fillStyle = 'rgba(255,255,255,.55)'; body(); g.fill();
-    g.save(); body(); g.clip();
-    g.fillStyle = COLORS.jars[i]; g.fillRect(left, y(shelf + h * fill), wide, tall);
-    g.fillStyle = 'rgba(180,140,145,.20)'; g.fillRect(left + wide * 0.82, top, wide * 0.18, tall);
-    g.fillStyle = 'rgba(255,255,255,.95)'; g.fillRect(left + wide * 0.14, top + tall * 0.1, wide * 0.13, tall * 0.75);
-    g.restore();
-    g.fillStyle = '#ecd2ca'; g.fillRect(left + wide * 0.08, top - 0.10 * unit, wide * 0.84, 0.13 * unit);
-  }
-  const copy = (w, h, from) => { const n = document.createElement('canvas'); n.width = w; n.height = h; const k = n.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(from, 0, 0, w, h); return n; };
-  const sizes = [2, 4, 8, 4, 2];
-  for (const d of sizes) c = copy(W / d, H / d, c);
-  const t = new T.CanvasTexture(c);
-  t.generateMipmaps = false; t.minFilter = T.LinearFilter;
-  return t;
 }

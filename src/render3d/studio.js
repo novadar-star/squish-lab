@@ -2,7 +2,7 @@ import * as T from '../../vendor/three/three.js';
 import { TAU } from '../core/math.js';
 import { radiusAt } from '../core/shape.js';
 import { DAMAGE_RES } from '../core/damage.js';
-import { FILLING3D } from '../config/bodies3d.js';
+import { FILLING3D, TUB } from '../config/bodies3d.js';
 import { shade } from '../render/color.js';
 import { drawExpression } from '../render/expression.js';
 import { solidFor } from './solid.js';
@@ -11,6 +11,7 @@ import { paintDecal } from './decals.js';
 import * as glsl from './shaders.js';
 import { Bench } from './bench.js';
 import { Loose } from './loose.js';
+import { paintDetail, DETAIL_SIZE } from './detail.js';
 import { Coat } from '../core/coat.js';
 import { CAMERA } from '../config/stage3d.js';
 
@@ -29,6 +30,7 @@ const WHITE = new T.Color(1, 1, 1);
 const FACE_HALF = 0.62;            // half of the face texture's reach, times the face size
 const OUTLINE_RES = 256;
 const DECAL_RES = 2048, FACE_RES = 640;
+const PRINTED = new Set(['paw', 'cube', 'butter', 'bun', 'donut', 'berry']); // bodies with something printed on them; see decals.js
 
 export class Studio {
   constructor() {
@@ -38,11 +40,13 @@ export class Studio {
     this.gl.toneMapping = T.NeutralToneMapping;
     this.gl.toneMappingExposure = 1;
     this.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy());
-    this.lost = false;
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    const info = this.gl.getContext().getExtension('WEBGL_debug_renderer_info');
+    this.software = /swiftshader|llvmpipe|software|basic render/i.test(info ? this.gl.getContext().getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
+    this.lost = false; this.losses = 0;
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.losses++; });
     this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scene.environment = this.#light(); });
     this.small = matchMedia('(pointer: coarse)').matches; // phones and tablets: the picture is small, so fewer points do
-    this.detail = this.small ? 132 : 240;
+    this.detail = this.small ? 132 : 190;
 
     this.scene = new T.Scene();
     this.scene.environment = this.#light();
@@ -63,7 +67,7 @@ export class Studio {
       uCount: { value: 0 }, uSoft: { value: 1 }, uCrush: { value: 0 }, uHole: { value: 0 },
       uScale: { value: new T.Color(1, 1, 1) }, uGround: { value: new T.Vector4(0, 1, 0, 1) }, uSettle: { value: new T.Vector2() }, uStretch: { value: new T.Vector4(1, 0, 0, 0) }, uBounce: { value: new T.Color('#ffe9ea').multiplyScalar(0.34) }, uTime: { value: 0 },
       uDecal: { value: null }, uFace: { value: null }, uFaceBox: { value: new T.Vector4() },
-      uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 },
+      uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 }, uStuff: { value: new T.Vector4() },
     };
     this.noDamage = new Uint8Array(DAMAGE_RES ** 3);
     const field = this.damageTexture = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
@@ -72,11 +76,15 @@ export class Studio {
     this.peel = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
     Object.assign(this.peel, { format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, unpackAlignment: 1, needsUpdate: true });
     Object.assign(this.uniforms, { uPeel: { value: this.peel }, uWorn: { value: 0 } });
+    const detail = this.#data(paintDetail(), DETAIL_SIZE, DETAIL_SIZE, T.UnsignedByteType);
+    Object.assign(detail, { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, anisotropy: this.anisotropy });
+    this.uniforms.uDetail = { value: detail };
     this.loose = new Loose();
     this.damageSeen = -1;
     this.tint = new T.Color();
 
-    this.decal = this.#painted(DECAL_RES, true);
+    this.decal = this.#painted(this.small ? DECAL_RES / 2 : DECAL_RES, true);
+    this.blank = this.#painted(4);
     this.face = this.#painted(FACE_RES, true);
     this.uniforms.uDecal.value = this.decal.texture;
     this.uniforms.uFace.value = this.face.texture;
@@ -99,6 +107,8 @@ export class Studio {
     this.bench.setDetail(...shadow);
     this.bench.setPlain(plain);
     this.loose.limitTo(loose);
+    this.light = plain; this.built = '';   // a body with fewer points
+
   }
 
   // ---- one frame ----
@@ -135,20 +145,20 @@ export class Studio {
    * The squishy on its bench, filling the whole stage.
    * @param view { width, height, center: [x, y], unit } in CSS pixels: the tray's middle goes to `center`,
    *             and one stage unit there is `unit` pixels
-   * @param orbit [around, up] small camera drift; density = device pixels per CSS pixel
+   * @param device pixels per CSS pixel
    */
-  stage({ view, orbit = [0, 0], density, ...look }) {
+  stage({ view, density, ...look }) {
     const { state } = look, u = this.uniforms, body = this.#dress(look), ground = body.ground, k = state.R / view.unit, sq = state.squash;
     u.uGround.value.set(...ground);
-    const { lean = 0, turn = 0, base = 0, back = 0 } = body.solid.look;
+    const { lean = 0, turn = 0, base = 0, back = 0, lift = 0 } = body.solid.look;
     u.uSettle.value.set(0.085 + base + 0.05 * Math.max(0, sq), 1);
     this.rig.rotation.set(-lean, turn, 0, 'YXZ');
     this.rig.scale.setScalar(k);
-    this.rig.position.set(state.center.x / view.unit, ground[3] * k, (state.center.y / view.unit) * 0.4 - back);
+    this.rig.position.set(state.center.x / view.unit, (ground[3] + lift) * k, (state.center.y / view.unit) * 0.4 - back);
     this.rig.updateMatrixWorld(true);
 
-    const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit, zoom = 1 } = view, cam = this.camera;
-    cam.position.set(Math.sin(orbit[0]) * Math.cos(pitch) * D, aim + Math.sin(pitch) * D, Math.cos(orbit[0]) * Math.cos(pitch) * D);
+    const { distance: D, aim } = CAMERA, { pitch } = CAMERA, { width: w, height: h, center: [cx, cy], unit, zoom = 1 } = view, cam = this.camera;
+    cam.position.set(0, aim + Math.sin(pitch) * D, Math.cos(pitch) * D);
     cam.up.set(0, 1, 0);
     cam.lookAt(0, aim, 0);
     // a lens shifted so the tray sits in the free space between the title and the label
@@ -170,6 +180,8 @@ export class Studio {
     this.bench.uniforms.uEye.value.copy(cam.position);
     this.bench.uniforms.uThrough.value = FILLING3D[look.fillingKey].jelly ?? 0;
     this.bench.setProp(look.key);
+    this.tub = look.type.jar ? k : 0;
+    this.bench.setTub(look.type.jar, k, look.color, this.rig.position);
     this.#keepLoose(look);
     this.bench.setLoose(this.loose);
     this.bench.castShadow(this.gl, body.shadow, this.rig, this.tint.set(look.color));
@@ -218,8 +230,9 @@ export class Studio {
     const { list } = mesh.userData, at = mesh.geometry.getAttribute('aAt'), tint = mesh.geometry.getAttribute('aTint'), turn = mesh.geometry.getAttribute('aTurn');
     const own = new T.Color(color), dt = Math.min(0.05, Math.max(0, time - (this.floatTime ?? time)));
     this.floatTime = time;
+    this.drift = (this.drift ?? 0) + dt; // only moves on while something is being drawn
     list.forEach((p, i) => {
-      const t = state && !state.still ? time * 0.35 + p.phase : p.phase, away = [0, 0, 0];
+      const t = state && !state.still ? this.drift * 0.35 + p.phase : p.phase, away = [0, 0, 0];
       for (const c of state?.contacts.values() ?? []) {
         if (!c.spot || c.depth < 0.02) continue;
         const d = p.home.map((v, k) => v - c.spot.at[k] * 0.75), l = Math.hypot(...d) || 1, push = 0.34 * c.depth * Math.exp((-l * l) / 0.22);
@@ -254,6 +267,10 @@ export class Studio {
   #out = (at) => {
     const l = this.lens;
     if (!l) return null;
+    if (this.tub) { // pieces roll off the tub instead of through it
+      const x = at[0] - this.rig.position.x, z = at[2] - this.rig.position.z, away = Math.hypot(x, z);
+      if (at[1] < TUB.high * this.tub && away < (TUB.rim + 0.05) * this.tub) return [x / (away || 1), 0, z / (away || 1)];
+    }
     const p = new T.Vector3(...at).applyMatrix4(l.back), wide = l.scale.r * 1.02, [x, y, z] = [p.x / wide, p.y / wide, p.z / wide];
     if (Math.abs(x) > 1.7 || Math.abs(y) > 1.4 || Math.abs(z) > 1 || l.solid.field(x, y, z) >= 0) return null;
     const o = new T.Vector3(...l.solid.outward(x, y, z)).applyMatrix4(l.turned);
@@ -337,16 +354,17 @@ export class Studio {
     const gloss = Math.min(1, filling.gloss * (type.finish ?? 1)), mat = this.skin.material;
     mat.color.set(type.deco === 'donut' ? '#dfa464' : color);
     mat.roughness = Math.min(0.95, fill.rough + (1 - Math.min(1.1, type.finish ?? 1)) * 0.14);
-    mat.clearcoat = Math.min(1, fill.coat + gloss * 0.15);
+    mat.clearcoat = Math.min(1, Math.max(fill.bits || fill.plates ? 0 : look.shine ?? 0, fill.coat) + gloss * 0.15);
     mat.clearcoatRoughness = fill.gel || fill.jelly ? 0.04 : 0.22;
     mat.sheen = look.sheen * (fill.gel || fill.jelly ? 0.2 : 1);
     mat.sheenRoughness = 0.45;
     mat.sheenColor.set(shade(color, 18));
     u.uLook.value.set(look.sheen, look.grain, look.pores, look.glow);
+    u.uStuff.value.set(...(look.stuff ?? [0.55, 0.35, 0.25, 0.7]));
     u.uFill.value.set(fill.plates ?? 0, fill.gel ?? 0, fill.jelly ?? 0, fill.bits === 'crystals' ? 1 : 0);
     u.uDecalRough.value = { paw: 0.34, donut: 0.16, butter: 0.72, cube: 0.3, bun: 0.5 }[type.deco] ?? mat.roughness;
     u.uHole.value = body.solid.hole;
-    u.uCrush.value = (filling.crush ?? 0) * (state?.crispness ?? 1);
+    u.uCrush.value = (state?.crush ?? filling.crush ?? 0) * (state?.crispness ?? 1);
     // the wax shell: only the squishy on the bench can lose it
     const shell = state && fill.plates ? this.#coatFor(body) : null;
     if (state) { state.shell = shell; state.look3d = { color }; }
@@ -357,7 +375,8 @@ export class Studio {
     u.uTime.value = time;
 
     const paintKey = `${type.deco}|${color}`;
-    if (this.decal.key !== paintKey) { this.decal.key = paintKey; paintDecal(this.decal.canvas, type.deco, color); this.decal.texture.needsUpdate = true; }
+    u.uDecal.value = (PRINTED.has(type.deco) ? this.decal : this.blank).texture;
+    if (PRINTED.has(type.deco) && this.decal.key !== paintKey) { this.decal.key = paintKey; paintDecal(this.decal.canvas, type.deco, color); this.decal.texture.needsUpdate = true; }
     this.#paintFace(type, color, expr, depth);
 
     if (fill.jelly) this.#float(body.byFilling.get(fillingKey)[0], state, color, time);
@@ -369,8 +388,8 @@ export class Studio {
     if (pull) { const v = u.uStretch.value, l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; }
     let sx = 1, sy = 1, count = 0;
     if (state) {
-      const breath = state.still ? 1 : 1 + 0.006 * Math.sin(time * 1.7), sq = state.squash;
-      sx = (1 + WIDEN * sq) / breath ** 0.5; sy = (1 - FLATTEN * sq) * breath;
+      const sq = state.squash;
+      sx = 1 + WIDEN * sq; sy = 1 - FLATTEN * sq;
       // the deepest contacts win when there are more than the shader takes
       const contacts = [...state.contacts.values()].filter((c) => c.depth > 0.01).sort((a, b) => b.depth - a.depth).slice(0, glsl.MAX_CONTACTS);
       for (const c of contacts) {
@@ -410,8 +429,25 @@ export class Studio {
     g.drawImage(image, 0, 0, px, px);
   }
 
+  /** Gets the first picture ready without freezing the page: the graphics chip compiles on the side. */
+  async prepare(look) {
+    this.#dress({ ...look, expr: null, state: null });
+    this.bench.group.visible = true;
+    this.bench.setProp(look.key);
+    this.bench.setTub(look.type.jar, 1, look.color, this.rig.position);
+    await this.gl.compileAsync(this.scene, this.camera);
+    await this.bench.prepare(this.gl);
+  }
+
+  /** Compiles one squishy's skin on the side, before it's picked. */
+  ready(type, clear) {
+    const deco = type.deco ?? 'plain';
+    if (this.lost || this.skins.has(deco + clear)) return;
+    this.gl.compileAsync(new T.Mesh(this.skin.geometry, this.#skin(deco, clear)), this.camera, this.scene);
+  }
+
   /** Prints labels again (fonts arrived late). */
-  repaint() { this.decal.key = null; }
+  repaint() { this.decal.key = null; this.bench.labels.clear(); this.bench.tubKey = null; }
 
   // ---- building ----
 
@@ -428,7 +464,7 @@ export class Studio {
       const shadow = build(84), lean = solid.look.lean ?? 0, up = [0, Math.cos(lean), Math.sin(lean)], p = shadow.getAttribute('position').array;
       let low = 0; // how far below its center the leaning body touches the tray
       for (let i = 0; i < p.length; i += 3) low = Math.max(low, -(p[i + 1] * up[1] + p[i + 2] * up[2]));
-      this.bodies.set(key, { solid, geometry: build(this.detail), shadow, ground: [...up, low], own: this.#pieces(bodyPieces(solid, type)), byFilling: new Map() });
+      this.bodies.set(key, { solid, build, geometry: null, light: null, shadow, ground: [...up, low], own: this.#pieces(bodyPieces(solid, type)), byFilling: new Map() });
     }
     return this.bodies.get(key);
   }
@@ -441,7 +477,7 @@ export class Studio {
     this.rig.remove(...this.attached);
     this.attached = [...body.own, ...body.byFilling.get(fillingKey)];
     if (this.attached.length) this.rig.add(...this.attached);
-    this.skin.geometry = body.geometry;
+    this.skin.geometry = this.light ? (body.light ??= body.build(100)) : (body.geometry ??= body.build(this.detail));
     this.skin.material = this.#skin(type.deco ?? 'plain', !!fill.jelly);
   }
 
@@ -471,12 +507,15 @@ export class Studio {
       sprinkle: lie(new T.CapsuleGeometry(0.0185, 0.062, 5, 10)).translate(0, 0, 0.012),
       gummy: new T.SphereGeometry(1, 18, 14), block: softCube(), love: heartShape(),
       crystal: new T.BoxGeometry(1.6, 1.6, 1.6).rotateX(0.5).rotateY(0.6),
+      chunk: softCube(), pearl: new T.SphereGeometry(1, 22, 16), foam: new T.SphereGeometry(1, 10, 7), crumb: new T.SphereGeometry(1, 5, 4).toNonIndexed(),
+      slice: disc(0.35), peel: disc(0.1), biscuit: biscuit(), pips: pips(),
       leaf: leaf(), stem: new T.CylinderGeometry(0.026, 0.036, 0.24, 12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.1),
     };
   }
 
   #pieceMaterials() {
-    const make = (o) => this.#splice(new T.MeshPhysicalMaterial(o), true);
+    // `kind` picks the surface in PIECE_COLOR (shaders.js)
+    const make = ({ kind, ...o }) => { const m = new T.MeshPhysicalMaterial(o); if (kind) m.defines[`KIND_${kind}`] = 1; return this.#splice(m, true); };
     const seed = make({ roughness: 0.35, clearcoat: 0.4 });
     const gummy = make({ roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2 });
     return {
@@ -484,6 +523,9 @@ export class Studio {
       bead: make({ roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3 }), seed, sesame: make({ roughness: 0.5 }),
       sprinkle: make({ roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }),
       crystal: make({ roughness: 0.12, transparent: true, opacity: 0.78, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      chunk: make({ kind: 'CANDY', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.93 }), pearl: make({ roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      foam: make({ kind: 'FOAM', roughness: 0.6, clearcoat: 0.12 }), crumb: make({ kind: 'CRUMB', roughness: 0.78 }), slice: make({ kind: 'FRUIT', roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+      peel: make({ kind: 'CRUMB', roughness: 0.85 }), biscuit: make({ kind: 'CRUMB', roughness: 0.78 }), pips: make({ roughness: 0.3 }),
       leaf: make({ roughness: 0.5, side: T.DoubleSide }), stem: make({ roughness: 0.55 }),
     };
   }
@@ -512,9 +554,12 @@ export class Studio {
       v = put(v, 'common', `#include <common>\n${glsl.VERTEX_PARS}${piece ? glsl.PIECE_PARS : ''}`);
       v = put(v, 'beginnormal_vertex', piece ? glsl.PIECE_NORMAL : glsl.SKIN_NORMAL);
       v = put(v, 'begin_vertex', piece ? glsl.PIECE_POSITION : glsl.SKIN_POSITION);
-      f = put(f, 'common', `#include <common>\n${piece ? 'varying vec3 vTint; varying float vPress;' : ''}`);
+      f = put(f, 'common', `#include <common>\n${piece ? glsl.PIECE_FRAGMENT_PARS : ''}`);
       if (piece) {
         f = put(f, 'color_fragment', 'diffuseColor.rgb = vTint.r < 0. ? clamp(diffuseColor.rgb * (.86 + .34 * vTint.g) + .16 * step(.7, vTint.g), 0., 1.) : vTint;\ndiffuseColor.rgb *= 1. - .3 * smoothstep(.1, 1., vPress);');
+        f = f.replace("diffuseColor.rgb *= 1. - .3 *", `${glsl.PIECE_COLOR}\ndiffuseColor.rgb *= 1. - .3 *`);
+        f = put(f, 'normal_fragment_maps', 'normal = roughen(normal, gBump);\nnonPerturbedNormal = normalize(mix(nonPerturbedNormal, normal, .6));');
+        f = put(f, 'normal_pars_fragment', `#include <normal_pars_fragment>\n${glsl.PIECE_BUMP}`);
         f = put(f, 'emissivemap_fragment', 'totalEmissiveRadiance += diffuseColor.rgb * .10;');
       } else {
         f = put(f, 'normal_pars_fragment', `#include <normal_pars_fragment>\n${glsl.FRAGMENT_PARS}`);
@@ -566,23 +611,60 @@ export class Studio {
     return t;
   }
 
-  /** The room the squishy reflects: one big paned window up on the left, a pale wall, a pink bench below. */
+  /** The room the squishy reflects: one big paned window up on the left, a warm wall, a cloth and wood below. */
   #light() {
     const s = new T.Scene(), box = new T.BoxGeometry(1, 1, 1);
     const add = (color, power, pos, scale, look = [0, 0, 0]) => {
       const m = new T.Mesh(box, new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(power) }));
       m.position.set(...pos); m.scale.set(...scale); m.lookAt(...look); s.add(m);
     };
-    s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: new T.Color('#f1e6e4').multiplyScalar(0.36), side: T.BackSide })));
+    s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: new T.Color('#f3e8da').multiplyScalar(0.36), side: T.BackSide })));
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add('#fffaf0', 15, [-7 + x * 1.0, 6.6 + y * 1.25, 4.6 + x * 1.2], [2.9, 2.35, 0.1], [x * 0.7, y * 0.9, x * 0.8]);
     add('#fff6f2', 1.6, [8, 3, 4], [2.6, 7, 0.1]);        // the far wall giving some light back
     add('#ffffff', 2.0, [0, 10, 0], [9, 7, 0.1]);         // ceiling
     add('#ffffff', 0.75, [0, 0, -14], [40, 40, 0.1]);
-    add('#f7cdd5', 0.95, [0, -8, 3], [18, 14, 0.1]);      // the bench
+    add('#efcfae', 0.90, [0, -8, 3], [18, 14, 0.1]);      // the table
     const pmrem = new T.PMREMGenerator(this.gl), map = pmrem.fromScene(s, 0.025).texture;
     pmrem.dispose();
     return map;
   }
+}
+
+/** A flat round slice with soft edges, one unit across the radius and facing up. */
+function disc(soft) {
+  const g = new T.SphereGeometry(1, 36, 14).rotateX(Math.PI / 2), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, y) || 1e-6, a = Math.acos(Math.min(1, Math.abs(z))), k = Math.min(1, Math.sin(a) / Math.cos(Math.PI / 4)) ** 1 * (a < Math.PI / 4 ? 1 - soft * 0.12 : 1);
+    p.setXYZ(i, (x / r) * k, (y / r) * k, a < Math.PI / 4 ? Math.sign(z) : z * Math.SQRT2);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A cookie half: a disc with a notched edge and a stamped ring. */
+function biscuit() {
+  const g = disc(0), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), t = Math.atan2(y, x), edge = r > 0.95 ? 1 + 0.035 * Math.cos(t * 18) : 1;
+    p.setXYZ(i, x * edge, y * edge, p.getZ(i) * (Math.abs(r - 0.62) < 0.12 ? 0.55 : 1));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Kiwi seeds: a ring of small dark ovals, as one shape. */
+function pips() {
+  const position = [], normal = [], index = [];
+  for (let n = 0; n < 15; n++) {
+    const s = new T.SphereGeometry(1, 8, 6).scale(0.075, 0.035, 0.5).translate(0.50 + 0.05 * (n % 2), 0, 0.72).rotateZ((n / 15) * TAU), base = position.length / 3;
+    position.push(...s.getAttribute('position').array); normal.push(...s.getAttribute('normal').array);
+    for (const i of s.index.array) index.push(i + base);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(position), 3));
+  g.setAttribute('normal', new T.BufferAttribute(new Float32Array(normal), 3));
+  g.setIndex(index);
+  return g;
 }
 
 /** A strawberry leaf lying along +x: broad, pointed, folded along its rib and drooping at the tip. */
