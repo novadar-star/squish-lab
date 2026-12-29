@@ -1,14 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <radialGradient id="body" cx="38%" cy="32%" r="75%">
-      <stop offset="0" stop-color="#ffe3ec"/>
-      <stop offset=".5" stop-color="#f7a8c4"/>
-      <stop offset="1" stop-color="#d9628f"/>
-    </radialGradient>
+    <linearGradient id="s" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#ffb3cb"/><stop offset="1" stop-color="#ee6f98"/></linearGradient>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f3e6da"/></linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="#e3e6e4"/>
-  <ellipse cx="32" cy="50" rx="21" ry="5" fill="#1b2824" opacity=".14"/>
-  <path d="M10 37c0-13 9.8-23 22-23s22 10 22 23c0 7-5.5 11-22 11S10 44 10 37Z" fill="url(#body)"/>
-  <ellipse cx="32" cy="27" rx="7" ry="3.2" fill="#b94a76" opacity=".28"/>
-  <ellipse cx="22" cy="23" rx="6" ry="2.6" transform="rotate(-28 22 23)" fill="#fff" opacity=".8"/>
+  <rect width="64" height="64" rx="15" fill="#ffe9b8"/>
+  <!-- the tub, with a face -->
+  <path d="M13 34h38l-3.6 19.2A5 5 0 0 1 42.5 57h-21a5 5 0 0 1-4.9-3.800Z" fill="url(#t)"/>
+  <circle cx="25.5" cy="46" r="2.3" fill="#3a2422"/><circle cx="38.5" cy="46" r="2.3" fill="#3a2422"/>
+  <path d="M29 47.500q1.5 2.2 3 0q1.5 2.2 3 0" fill="none" stroke="#3a2422" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the slime, heaped over the rim -->
+  <path d="M9 32c0-5 3-8 7-9 0-8 6.5-14.5 15-15.5 2.5-.3 4 1.8 2.9 3.8 8.5.7 14.1 5.7 14.1 11.7 4.2 1 7 4.2 7 8.5 0 5.5-4.3 7.5-8 7-2.3-.3-2.7 3.3-5.5 3.300s-3-3.3-5.5-3.300H20c-7 .5-11-2-11-6.500Z" fill="url(#s)"/>
+  <path d="M17 24.500c8 4.5 21 4 30-1.2" fill="none" stroke="#d9557f" stroke-width="2.2" stroke-linecap="round" opacity=".55"/>
+  <path d="M21.5 18.500c1.3-3 3.7-5 6.7-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+  <circle cx="38" cy="17.5" r="2.6" fill="#fff6d8"/><circle cx="26" cy="32" r="2.6" fill="#fff6d8"/><circle cx="42" cy="30.5" r="2.3" fill="#ffd35c"/><circle cx="31.5" cy="21" r="2.2" fill="#ffd35c"/>
 </svg>

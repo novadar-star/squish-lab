@@ -6,15 +6,17 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **The blister label**: the printed card under the squishy carries its name, series number and contents (each part opens its picker), and the same label watermarks every recorded clip
 - **Record**: tap Record, squish, and get a full HD 9:16 clip (1080 × 1920, MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
 
+- **7 slime jars**, heaped over a clear tub with toppings you crunch in: honey cube, milk tea boba, kiwi sorbet, cookie crumble, bubble bath, strawberry milk and blueberry glitter
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
 - **6 fillings**, each a different sound recipe: wax coat, floam, sugar scrub, vaseline, jelly, butter slime
 - Any squishy works with any filling. The filling makes the core sound; the body re-voices it and adds its own layer (glaze shatter, crust crackle, squeaks, heartbeat, foam sighing back in)
 - **Multi-touch**: every finger is its own press, so two fingers squeeze from both sides. Pull them apart and the squishy stretches and wobbles back; push them together and it bulges. Two fists on camera do the same
-- **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device)
+- **Two-hand camera mode**: make a fist to squeeze; your palm decides where it dents (MediaPipe hand tracking, fully on-device). The model is served from this site, starts downloading early and runs in a worker, and the preview says what's happening while it gets ready
 - **You see the crunch, not just hear it**: wax cracks off in flakes that fall and settle on the tray until the soft body underneath is bare (**New coat** brings it back), a few sugar crystals or floam beads come loose with each press, and the body jolts with each crunch sound
 - **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents
-- **A pastel pink lab bench**: every squishy sits in a white tray with real shadows, window light and one small prop that shows its size. You can press it anywhere you see it, the top included, and recorded clips show the bench too
-- **Real 3D bodies**: textured and softly lit, and the view moves a little with your pointer. Jelly is see-through, with small shapes floating inside. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
+- **Small goals**: every pair has one thing to finish, like cracking all the wax off, and the **slime of the day** earns a stamp. Kept on this device only
+- **A sunny kitchen corner**: every squishy sits on a wooden tray on a gingham cloth, with real shadows, window light and one small prop. From six in the evening the lamps come on (`?time=day` or `?time=evening` picks one). You can press it anywhere you see it, the top included, and recorded clips show the kitchen too
+- **Real 3D bodies**: textured and softly lit, and the view moves a little with your pointer. Jelly is see-through, with glitter and small shapes floating inside. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
 - **Shuffle**: one tap for a random squishy, filling and color
 - **Pressing reads as pressing**: the body flattens and spreads on its surface, and the art under your finger (pads, seeds, sprinkles, beads, face) is pulled in and compressed
 - **First tap is the first squish**: no blocking start screen; the tap that turns sound on squishes right where you touched
@@ -87,7 +89,7 @@ src/
     squishies.js        bodies: shape, motion, body sound   ← add squishies here
     fillings.js         fillings: sound recipe + feel       ← add fillings here
     bodies3d.js         3D look of each squishy and filling ← and give them their look here
-    stage3d.js          the lab bench: camera, tray, window light, colors
+    stage3d.js          the kitchen table: camera, tray, window light, colors
     palette.js          swatches and fixed colors
   core/
     math.js             small helpers
@@ -95,6 +97,7 @@ src/
     squishy.js          physics and contacts (no DOM, unit-tested)
     damage.js           where the coat is broken, and how it heals (unit-tested)
     coat.js             the wax shell and which parts have come off (unit-tested)
+    goals.js            a small goal per pair, and the slime of the day (unit-tested)
     settings.js         load/save preferences
   audio/
     engine.js           Web Audio graph and primitives (grain, burst, tone)
@@ -114,7 +117,9 @@ src/
   render3d/
     studio.js           the 3D scene: lights, camera, drawing one squishy, small portraits
     solid.js            outline → inflated, carved 3D mesh (no DOM, unit-tested)
-    bench.js            the lab bench: tiles, tray, blurred wall, real shadows, loose pieces
+    bench.js            the table: cloth, tray, slime tub, real shadows, loose pieces
+    room.js             the kitchen behind it, painted once, by day and in the evening
+    toppings.js         what's pressed into the slimes
     props.js            one small prop per squishy
     loose.js            pieces that broke off: how they fall, slide and settle (unit-tested)
     pieces.js           where beads, crystals, seeds and sprinkles sit (unit-tested)
@@ -131,6 +136,8 @@ src/
   input/
     pointer.js          mouse, touch, pen, Space key
     handTracker.js      two-hand camera tracking
+    handFinder.js       runs the hand model in a worker (handWorker.js), or on the page if that fails
+    handModel.js        downloads and starts the hand model
   ui/
     pickers.js          squishy, filling and color pickers
     controls.js         toggle, segmented control, slider bindings
@@ -148,6 +155,7 @@ src/
     visitors.js         talks to /api/visit, batches squishes
     environment.js      in-app browser detection (camera hint)
 vendor/
+  mediapipe-0.10.14/    hand tracking model and runtime (Apache 2.0)
   three/                the parts of three.js used here, bundled (MIT license)
 api/
   visit.js              visitor + squish counter (Vercel Function, Upstash Redis)
@@ -165,4 +173,4 @@ Adding a filling works the same way in `src/config/fillings.js` and `FILLING3D` 
 
 ## Credits
 
-3D by [three.js](https://threejs.org) (MIT license). Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (loaded from jsDelivr on first use of camera mode). Fonts: Mochiy Pop One and Zen Maru Gothic (SIL Open Font License), self-hosted as Latin subsets in `fonts/`, so the page makes no font requests to third parties.
+3D by [three.js](https://threejs.org) (MIT license). Hand tracking by [MediaPipe](https://developers.google.com/mediapipe) (Apache 2.0, self-hosted in `vendor/mediapipe-0.10.14/`). Fonts: Mochiy Pop One and Zen Maru Gothic (SIL Open Font License), self-hosted as Latin subsets in `fonts/`, so the page makes no font requests to third parties.

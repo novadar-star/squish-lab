@@ -3,26 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Squish Lab</title>
-  <meta name="description" content="Squish it and hear the crunch. Eight squishies have someone living inside. Find them, then post a 10-second clip with the real sound.">
-  <meta name="theme-color" content="#e7ece9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101816" media="(prefers-color-scheme: dark)">
+  <title>Squish Lab: crunchy slime simulator you can squish online</title>
+  <meta name="description" content="Free slime simulator in your browser. Squish crunchy slime jars and squishies with a mouse, a finger or your real hands on camera, and hear every crunch.">
+  <link rel="canonical" href="https://squish-lab-beryl.vercel.app/">
+  <meta name="theme-color" content="#fbf1e1">
 
   <!-- link previews (Facebook, Messenger, LinkedIn, X, Discord) -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Squish Lab">
-  <meta property="og:title" content="Squish Lab: squish it, hear the crunch">
-  <meta property="og:description" content="Every squishy sounds different. Some have someone inside. Sound on.">
+  <meta property="og:title" content="Squish Lab: squish the slime, hear the crunch">
+  <meta property="og:description" content="Crunchy slime jars and squishies in a cozy kitchen. Free, in your browser. Sound on.">
   <meta property="og:url" content="https://squish-lab-beryl.vercel.app/">
   <meta property="og:image" content="https://squish-lab-beryl.vercel.app/og.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A pink mochi squishy with a scrunched-up face, its wax coat cracked into plates where it is being pressed.">
+  <meta property="og:image:alt" content="A clear tub of honey-colored slime piled with honeycomb cubes, on a wooden tray in a sunny kitchen.">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Squish Lab",
+  "url": "https://squish-lab-beryl.vercel.app/",
+  "description": "Free slime simulator in your browser. Squish crunchy slime jars and squishies with a mouse, a finger or your real hands on camera, and hear every crunch.",
+  "image": "https://squish-lab-beryl.vercel.app/og.jpg",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript. WebGL 2 for the 3D look, a camera for hand control.",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "featureList": [
+    "7 slime jars and 8 squishies",
+    "6 fillings, each with its own crunch or squelch",
+    "Hand control through the camera, on your device",
+    "10-second vertical clips with sound"
+  ],
+  "creator": {
+    "@type": "Person",
+    "name": "Darla Nova",
+    "url": "https://www.darlanovas.com/"
+  }
+}
+  </script>
 
   <!-- fonts are self-hosted (Latin subsets): no third-party request -->
   <link rel="preload" href="fonts/mochiy-pop-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -44,8 +76,9 @@
 
       <div class="hud">
         <div class="hud-title">
+          <img class="logo" src="favicon.svg" alt="" width="40" height="40">
           <h1 class="wordmark" id="wordmark" translate="no">Squish Lab</h1>
-          <a class="credit" href="https://novaautomates.vercel.app" target="_blank" rel="noopener">Made by <span translate="no">Darla Nova</span></a>
+          <a class="credit" href="https://www.darlanovas.com/" target="_blank" rel="noopener">Made by <span translate="no">Darla Nova</span></a>
         </div>
         <div class="hud-right">
           <button class="shelf-button press" id="shelf-button" type="button" aria-haspopup="dialog">
@@ -188,8 +221,14 @@
           <label class="picker" title="Custom color"><input type="color" id="custom-color" aria-label="Custom color"></label>
         </div>
       </section>
-
-
+      <!-- plain text about the app, for people and for search engines, closed until someone opens it -->
+      <details class="group about">
+        <summary class="label">About Squish Lab</summary>
+        <p>Squish Lab is a free slime and squishy simulator that runs in your browser. There is nothing to download and no account.</p>
+        <p>Pick one of 7 slime jars or 8 squishies, then one of 6 fillings: wax coat, floam, sugar scrub, vaseline, jelly or butter slime. Every crunch, squelch and pop is made live from how hard and how fast you press.</p>
+        <p>Squish with a mouse, a finger or your real hands on camera. The camera video stays on your device. You can also record a 10-second vertical clip with the sound.</p>
+        <p>Made by <a href="https://www.darlanovas.com/">Darla Nova</a>.</p>
+      </details>
     </aside>
   </div>
 </body>
