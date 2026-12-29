@@ -1,11 +1,12 @@
 import * as T from '../../vendor/three/three.js';
-import { COLORS, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
+import { COLORS, EVENING_LIGHT, TRAY, WALL_Z, WINDOW } from '../config/stage3d.js';
+import { ROOM, isEvening, paintRoom } from './room.js';
 import { propFor } from './props.js';
 import { MAX_LOOSE } from './loose.js';
 import * as glsl from './shaders.js';
 
 /**
- * The lab bench the squishy sits on: tiles, tray, props and the blurred wall, plus the shadow that
+ * The table the squishy sits on: cloth, tray, props and the room behind it, plus the shadow that
  * the squished body really casts.
  *
  * The shadow works in three small steps. The body is flattened onto the tray along the window light and
@@ -14,7 +15,6 @@ import * as glsl from './shaders.js';
  * that doesn't depend on the size of the screen.
  */
 const MAP = [0.28, 0.12, 2.5, 2.4]; // the lit area: center x, z, half its size, tallest height kept
-const BELOW = 1.5; // the wall goes on behind the bench, so its edge can fade
 const linear = (hex) => new T.Color(hex);
 
 export class Bench {
@@ -25,22 +25,22 @@ export class Bench {
     this.uniforms = {
       uLight: { value: null }, uMap: { value: new T.Vector4(...MAP) },
       uWindow: { value: new T.Vector3(wx / l, wy / l, wz / l) }, uEye: { value: new T.Vector3() },
-      uBody: { value: new T.Color() }, uShade: { value: linear(COLORS.shade) }, uThrough: { value: 0 },
+      uBody: { value: new T.Color() }, uShade: { value: linear(COLORS.shade) }, uThrough: { value: 0 }, uMood: { value: linear('#ffffff') },
     };
     const lit = (o) => new T.ShaderMaterial({ ...o, uniforms: { ...o.uniforms, ...this.uniforms } });
 
-    this.wall = new T.Mesh(new T.PlaneGeometry(26, 8), new T.ShaderMaterial({ vertexShader: glsl.BACKDROP_VERTEX, fragmentShader: glsl.BACKDROP, uniforms: { uPicture: { value: wallPicture() } } }));
-    this.wall.position.set(0, 4 - BELOW - TRAY.thick, WALL_Z);
-    const top = new T.PlaneGeometry(26, 14).rotateX(-Math.PI / 2);
+    this.wall = new T.Mesh(new T.PlaneGeometry(ROOM.width, ROOM.height), new T.ShaderMaterial({ vertexShader: glsl.BACKDROP_VERTEX, fragmentShader: glsl.BACKDROP, uniforms: { uPicture: { value: null } } }));
+    this.wall.position.set(0, ROOM.height / 2 - ROOM.below - TRAY.thick, WALL_Z);
+    const deep = 13, top = new T.PlaneGeometry(26, deep).rotateX(-Math.PI / 2);
     this.top = new T.Mesh(top, lit({
-      vertexShader: glsl.BENCH_VERTEX, fragmentShader: glsl.BENCH, transparent: true,
+      vertexShader: glsl.BENCH_VERTEX, fragmentShader: glsl.BENCH,
       uniforms: {
-        uTile: { value: linear(COLORS.tile) }, uTile2: { value: linear(COLORS.tile2) }, uGrout: { value: linear(COLORS.grout) }, uWall: { value: linear(COLORS.wall) },
+        uCloth: { value: linear(COLORS.cloth) }, uCheck: { value: linear(COLORS.check) },
         uTray: { value: new T.Vector4(TRAY.x, TRAY.z, TRAY.corner, TRAY.thick) }, uBack: { value: WALL_Z },
       },
     }));
-    this.top.position.set(0, -TRAY.thick, WALL_Z + 7);
-    this.solid = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 0 } } });
+    this.top.position.set(0, -TRAY.thick, WALL_Z + deep / 2);
+    this.solid = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, defines: { WOOD: 1 }, uniforms: { uOwn: { value: 0 } } });
     this.propLook = lit({ vertexShader: glsl.PROP_VERTEX, fragmentShader: glsl.PROP, side: T.DoubleSide, uniforms: { uOwn: { value: 1 } } });
     this.tray = new T.Mesh(tray(), this.solid);
     this.group.add(this.wall, this.top, this.tray);
@@ -64,6 +64,18 @@ export class Bench {
     this.quad.frustumCulled = false;
     this.screen.add(this.quad);
     this.setDetail(320, 32);
+    const asked = new URLSearchParams(globalThis.location?.search).get('time'); // ?time=day or ?time=evening, for screenshots
+    this.setEvening(asked ? asked === 'evening' : isEvening(new Date().getHours()));
+  }
+
+  /** Daylight, or lamps on. */
+  setEvening(evening) {
+    if (this.evening === evening) return;
+    this.evening = evening;
+    const u = this.wall.material.uniforms.uPicture, picture = new T.CanvasTexture(paintRoom(evening));
+    picture.generateMipmaps = false; picture.minFilter = T.LinearFilter;
+    u.value?.dispose(); u.value = picture;
+    this.uniforms.uMood.value.set(evening ? EVENING_LIGHT : '#ffffff');
   }
 
   /** @param size pixels across the shadow map; taps = blur samples per pixel (up to 40) */
@@ -122,7 +134,7 @@ export class Bench {
     if (g) this.prop.geometry = this.propShadow.geometry = g;
   }
 
-  /** A simpler bench for slow devices: flat tiles without the fine texture, and no small prop. */
+  /** A simpler table for slow devices: cloth without the weave, and no small prop. */
   setPlain(plain) {
     if (!!this.top.material.defines.PLAIN === plain) return;
     if (plain) this.top.material.defines.PLAIN = 1; else delete this.top.material.defines.PLAIN;
@@ -175,7 +187,7 @@ function tray() {
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return painted(g, COLORS.tray, 0.10);
+  return painted(g, COLORS.tray, 0.07);
 }
 
 /** Shapes for loose pieces, one unit across: three wax flakes (0–2), a sugar crystal (3) and a bead (4). */
@@ -206,48 +218,4 @@ export function painted(g, color, shine = 0) {
   g.setAttribute('aColor', new T.BufferAttribute(a, 3));
   g.setAttribute('aShine', new T.BufferAttribute(new Float32Array(n).fill(shine), 1));
   return g;
-}
-
-/**
- * The wall, a shelf and three glass jars, out of focus. Painted once, then shrunk and grown again,
- * which blurs it the same way in every browser.
- */
-function wallPicture() {
-  const W = 2048, H = 630, unit = W / 26, y = (h) => H - (h + BELOW) * unit; // 26 × 8 stage units
-  let c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  const wall = g.createLinearGradient(0, 0, W, 0);
-  wall.addColorStop(0.30, '#fdf4ef'); wall.addColorStop(0.5, COLORS.wall); wall.addColorStop(0.72, '#f0dcd8');
-  g.fillStyle = wall; g.fillRect(0, 0, W, H);
-  const low = g.createLinearGradient(0, y(0.9), 0, y(0));
-  low.addColorStop(0, 'rgba(226,190,190,0)'); low.addColorStop(1, 'rgba(226,190,190,.6)');
-  g.fillStyle = low; g.fillRect(0, y(0.9), W, H);
-  // the last of the bench, out of focus
-  const far = g.createLinearGradient(0, y(0.12), 0, y(-0.12));
-  far.addColorStop(0, 'rgba(241,217,214,0)'); far.addColorStop(1, 'rgba(241,217,214,1)');
-  g.fillStyle = far; g.fillRect(0, y(0.12), W, H);
-  const shelf = 0.98, x = (u) => W / 2 + u * unit;
-  const shade = g.createLinearGradient(0, y(shelf - 0.1), 0, y(shelf - 0.6));
-  shade.addColorStop(0, 'rgba(190,140,146,.38)'); shade.addColorStop(1, 'rgba(190,140,146,0)');
-  g.fillStyle = shade; g.fillRect(x(-3.9), y(shelf - 0.1), 7.8 * unit, 0.5 * unit);
-  g.fillStyle = COLORS.shelf; g.fillRect(x(-4), y(shelf), 8 * unit, 0.12 * unit);
-  g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x(-4), y(shelf), 8 * unit, 0.03 * unit);
-  for (const [i, [at, w, h, fill]] of [[-1.15, 0.52, 0.72, 0.6], [0.62, 0.44, 0.92, 0.42], [1.36, 0.56, 0.60, 0.7]].entries()) {
-    const left = x(at - w / 2), top = y(shelf + h), wide = w * unit, tall = h * unit, r = 0.09 * unit;
-    const body = () => { g.beginPath(); g.moveTo(left + r, top); g.lineTo(left + wide - r, top); g.quadraticCurveTo(left + wide, top, left + wide, top + r); g.lineTo(left + wide, y(shelf)); g.lineTo(left, y(shelf)); g.lineTo(left, top + r); g.quadraticCurveTo(left, top, left + r, top); };
-    g.fillStyle = 'rgba(255,255,255,.55)'; body(); g.fill();
-    g.save(); body(); g.clip();
-    g.fillStyle = COLORS.jars[i]; g.fillRect(left, y(shelf + h * fill), wide, tall);
-    g.fillStyle = 'rgba(180,140,145,.20)'; g.fillRect(left + wide * 0.82, top, wide * 0.18, tall);
-    g.fillStyle = 'rgba(255,255,255,.95)'; g.fillRect(left + wide * 0.14, top + tall * 0.1, wide * 0.13, tall * 0.75);
-    g.restore();
-    g.fillStyle = '#ecd2ca'; g.fillRect(left + wide * 0.08, top - 0.10 * unit, wide * 0.84, 0.13 * unit);
-  }
-  const copy = (w, h, from) => { const n = document.createElement('canvas'); n.width = w; n.height = h; const k = n.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(from, 0, 0, w, h); return n; };
-  const sizes = [2, 4, 8, 4, 2];
-  for (const d of sizes) c = copy(W / d, H / d, c);
-  const t = new T.CanvasTexture(c);
-  t.generateMipmaps = false; t.minFilter = T.LinearFilter;
-  return t;
 }

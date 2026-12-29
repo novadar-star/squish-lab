@@ -566,19 +566,19 @@ export class Studio {
     return t;
   }
 
-  /** The room the squishy reflects: one big paned window up on the left, a pale wall, a pink bench below. */
+  /** The room the squishy reflects: one big paned window up on the left, a warm wall, a cloth and wood below. */
   #light() {
     const s = new T.Scene(), box = new T.BoxGeometry(1, 1, 1);
     const add = (color, power, pos, scale, look = [0, 0, 0]) => {
       const m = new T.Mesh(box, new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(power) }));
       m.position.set(...pos); m.scale.set(...scale); m.lookAt(...look); s.add(m);
     };
-    s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: new T.Color('#f1e6e4').multiplyScalar(0.36), side: T.BackSide })));
+    s.add(new T.Mesh(new T.SphereGeometry(20, 24, 16), new T.MeshBasicMaterial({ color: new T.Color('#f3e8da').multiplyScalar(0.36), side: T.BackSide })));
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add('#fffaf0', 15, [-7 + x * 1.0, 6.6 + y * 1.25, 4.6 + x * 1.2], [2.9, 2.35, 0.1], [x * 0.7, y * 0.9, x * 0.8]);
     add('#fff6f2', 1.6, [8, 3, 4], [2.6, 7, 0.1]);        // the far wall giving some light back
     add('#ffffff', 2.0, [0, 10, 0], [9, 7, 0.1]);         // ceiling
     add('#ffffff', 0.75, [0, 0, -14], [40, 40, 0.1]);
-    add('#f7cdd5', 0.95, [0, -8, 3], [18, 14, 0.1]);      // the bench
+    add('#efcfae', 0.90, [0, -8, 3], [18, 14, 0.1]);      // the table
     const pmrem = new T.PMREMGenerator(this.gl), map = pmrem.fromScene(s, 0.025).texture;
     pmrem.dispose();
     return map;

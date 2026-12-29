@@ -410,7 +410,7 @@ void main() {
 const LIT = /* glsl */`
 uniform sampler2D uLight;
 uniform vec4 uMap;
-uniform vec3 uWindow, uBody, uShade, uEye;
+uniform vec3 uWindow, uBody, uShade, uEye, uMood;
 uniform float uThrough;   // how much light passes through the body and lands colored on the tray
 /* a rounded rectangle: below 0 inside */
 float rect(vec2 p, vec2 half2, float r) { vec2 q = abs(p) - half2 + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
@@ -431,39 +431,37 @@ vec3 lit(vec3 base, vec3 n, vec3 at, float open, float shine, float own) {
   c = mix(c * mix(vec3(1.), tone + .30, .55), c, k.r);
   vec3 h = normalize(uWindow + normalize(uEye - at));
   c *= 1. + .16 * own;
-  return c + shine * pow(max(dot(n, h), 0.), 60.) * k.r;
+  return (c + shine * pow(max(dot(n, h), 0.), 60.) * k.r) * uMood;
 }
 `;
 
 export const BENCH_VERTEX = 'varying vec3 vAt; void main() { vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 export const BENCH = /* glsl */`
 varying vec3 vAt;
-uniform vec3 uTile, uTile2, uGrout, uWall;
+uniform vec3 uCloth, uCheck;
 uniform vec4 uTray;        // half x, half z, corner, thickness
 uniform float uBack;
 ${NOISE}${LIT}
 void main() {
-  vec2 p = (vAt.xz + vec2(.52, .30)) / 1.04, cell = floor(p), f = abs(fract(p) - .5);
-  float away = length(vAt.xz - vec2(0., .2)), blur = .010 + .020 * smoothstep(1.2, 4.5, away);
-  vec2 px = fwidth(p) * .9 + blur;
-  // thin grout, a soft rounded edge on every tile, and lines that go out of focus further away
-  vec2 line = smoothstep(vec2(.5 - .013) - px, vec2(.5 - .013) + px, f) * min(vec2(1.), .032 / (px + .016));
-  float grout = max(line.x, line.y);
-#ifdef PLAIN
-  vec3 base = uTile;
-#else
-  vec3 base = mix(uTile, uTile2, h22(cell + 9.).x);
-  base *= .985 + .03 * noise3(vec3(vAt.xz * 26., 1.)) * smoothstep(4., 1., away);
+  // gingham: two sets of woven stripes, full color where they cross. Edges blur with distance.
+  vec2 p = vAt.xz / .40 + .25, w = fwidth(p) * 1.2 + .035, f = abs(fract(p) - .5);
+  vec2 stripe = 1. - smoothstep(vec2(.25) - w, vec2(.25) + w, f);
+  stripe = mix(stripe, vec2(.5), smoothstep(.25, .6, w));
+  float away = length(vAt.xz - vec2(0., .2));
+  vec3 base = mix(uCloth, uCheck, (stripe.x + stripe.y) * .34);
+#ifndef PLAIN
+  // the weave, and folds too soft to notice on their own
+  vec2 thread = sin(vAt.xz * 190.);
+  base *= 1. + .035 * thread.x * thread.y * smoothstep(3., 1., away) + .05 * (noise3(vec3(vAt.xz * 1.7, 4.)) - .5);
 #endif
-  base = mix(base, uGrout, grout * .85);
   float d = rect(vAt.xz, uTray.xy, uTray.z), cast2 = rect(vAt.xz - vec2(.05, .02), uTray.xy, uTray.z);
   float open = 1. - .34 * exp(-max(d, 0.) * 11.) - .16 * exp(-max(d, 0.) * 2.6);
   vec3 c = lit(base, vec3(0., 1., 0.), vAt, open, 0., 0.);
   c *= mix(vec3(.88, .80, .82), vec3(1.), smoothstep(-.02, .075, cast2));
   // light pools near the window side and falls away, and the far edge melts into the wall
-  c *= mix(vec3(.93, .895, .90), vec3(1.035), smoothstep(4.2, .4, length((vAt.xz - vec2(-.7, -.3)) * vec2(.9, 1.))));
-  c = mix(c, uWall * vec3(.92, .84, .845), smoothstep(2.1, .3, vAt.z - uBack));
-  gl_FragColor = vec4(c, smoothstep(0., 1.0, vAt.z - uBack)); // no hard line where the bench meets the wall
+  c *= mix(vec3(.93, .89, .85), vec3(1.035), smoothstep(4.2, .4, length((vAt.xz - vec2(-.7, -.3)) * vec2(.9, 1.))));
+  c *= mix(vec3(.66, .54, .46), vec3(1.), smoothstep(0., .55, vAt.z - uBack)); // the shade under the wall
+  gl_FragColor = vec4(c, 1.);
   #include <colorspace_fragment>
 }
 `;
@@ -476,11 +474,19 @@ export const PROP = /* glsl */`
 varying vec3 vAt, vN, vColor;
 varying float vShine;
 uniform float uOwn;       // 1 for props: they would otherwise darken themselves with their own shadow
-${LIT}
+${NOISE}${LIT}
 void main() {
-  vec3 n = normalize(vN);
+  vec3 n = normalize(vN), base = vColor;
   if (dot(n, uEye - vAt) < 0.) n = -n;
-  gl_FragColor = vec4(lit(vColor, n, vAt, 1., vShine, uOwn), 1.);
+#ifdef WOOD
+  // planks running left to right, with long grain and a few darker streaks
+  float plank = floor(vAt.z / .46 + .5), seam = abs(fract(vAt.z / .46 + .5) - .5);
+  vec3 g = vec3(vAt.x * 1.3 + plank * 7.3, vAt.y * 9., vAt.z * 13. + plank * 3.1);
+  float grain = noise3(g + 1.6 * noise3(g * vec3(.7, 1., .35))), fine = noise3(vec3(vAt.x * 5., vAt.y * 40., vAt.z * 110.));
+  base *= mix(vec3(.80, .72, .64), vec3(1.10, 1.09, 1.06), smoothstep(.15, .8, grain)) * (.93 + .14 * fine) * (.96 + .08 * fract(plank * .37));
+  base *= 1. - .38 * smoothstep(.488, .498, seam) * step(vAt.y, .02);
+#endif
+  gl_FragColor = vec4(lit(base, n, vAt, 1., vShine, uOwn), 1.);
   #include <colorspace_fragment>
 }
 `;
