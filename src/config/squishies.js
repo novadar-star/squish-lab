@@ -7,6 +7,7 @@
  * deco    – which surface decoration renderer/decorations.js draws
  * hole    – optional hole radius as a fraction of R (donut)
  * start   – the filling it opens with, when it has a favorite
+ * crush   – how much the body itself breaks under a finger (0..1), on top of any crunchy filling
  * face    – where the optional cute face sits, or null to disable it
  * size    – how big it is relative to the stage; smaller bodies also sound higher-pitched
  * finish  – surface shine, multiplied with the filling's gloss (powdery mochi < icing)
@@ -25,7 +26,7 @@
 /** Every slime shares one body: thick and folded, slow to rise, heaped over the rim of its tub. */
 const slime = (o) => ({
   size: 0.70, finish: 1.1, soft: 1.15, shape: { kind: 'mound' }, crown: 0.16,
-  rise: 1.6, k: 0.95, z: 1.35, deco: 'slime', face: null, start: 'butter', ...o,
+  rise: 1.6, k: 0.95, z: 1.35, deco: 'slime', face: null, start: 'butter', crush: 0.7, ...o,
 });
 
 export const SQUISHIES = {
@@ -64,6 +65,12 @@ export const SQUISHIES = {
     jar: { label: 'Strawberry Milk', ink: '#a8304f' },
     toppings: [{ kind: 'love', count: 20, gap: 0.24, size: [0.085, 0.115], tints: ['#e8405e', '#ffffff', '#f4708b'], tilt: 0.35 }, { kind: 'pearl', count: 26, gap: 0.14, size: [0.030, 0.045], tints: ['#ffffff', '#ffd9e2'] }],
     snd: { lp: 7200, pf: 360, pq: 1.2, pg: 3, sqMul: 1.3, layer: 'juice', skin: { name: 'Sugar', rate: 5, fr: [2400, 7600], q: [1, 4], dur: [0.004, 0.012], cl: [2, 5], gap: 0.008, cg: 2.4, wear: 0.0005, min: 0.55 } },
+  }),
+  glitter: slime({
+    name: 'Blueberry glitter slime', desc: 'sparkly jelly crunch', color: '#4f9bea', start: 'jelly',
+    jar: { label: 'Blueberry Glitter', ink: '#1d4f94' },
+    toppings: [{ kind: 'chunk', count: 12, gap: 0.27, size: [0.12, 0.16], tints: ['#7fc0ff', '#a9d8ff', '#5aa6f5'], tilt: 0.5 }, { kind: 'pearl', count: 30, gap: 0.13, size: [0.028, 0.048], tints: ['#ffffff', '#d9ecff', '#e3dcff'] }],
+    snd: { lp: 8600, pf: 460, pq: 1.4, pg: 3, sqMul: 1.4, layer: 'juice', skin: { name: 'Glitter', rate: 6, fr: [3200, 9400], q: [2, 6], dur: [0.002, 0.009], cl: [2, 6], gap: 0.006, cg: 2.6, wear: 0.0004, min: 0.6 } },
   }),
 
   mochi: {

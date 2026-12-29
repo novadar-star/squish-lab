@@ -144,7 +144,7 @@ export class Bench {
       const at2 = (y) => foot + (rim - foot) * (y / high), own = this.uniforms;
       const inside = new T.Mesh(painted(shell(at2(high) - 0.035, foot - 0.03, 0.03, high - 0.02, false), '#ffffff', 0.12), this.tubFill = lit(this, { uOwn: { value: 1 } }, '#ffffff'));
       const plastic = new T.Mesh(shell(rim, foot, 0, high, true), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.TUB_FRAGMENT, transparent: true, depthWrite: false, uniforms: { uEye: own.uEye, uMood: own.uMood } }));
-      const lip = new T.Mesh(painted(hoop(rim + 0.012, 0.024, 90).translate(0, high, 0), '#fdfaf6', 0.5), this.propLook);
+      const lip = new T.Mesh(painted(hoop(rim + 0.004, 0.018, 90).translate(0, high - 0.02, 0), '#fdfaf6', 0.5), this.propLook);
       const half = 0.78, sticker = new T.Mesh(shell(at2(high * 0.70) + 0.012, at2(high * 0.10) + 0.012, high * 0.10, high * 0.70, true, [-half, half * 2]), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.LABEL_FRAGMENT, uniforms: { uPrint: { value: null }, uWindow: own.uWindow, uMood: own.uMood } }));
       const caster = new T.Mesh(shell(rim, foot, 0, high, false), this.plainCaster);
       this.tub = new T.Group(); this.tub.add(inside, plastic, lip, sticker);

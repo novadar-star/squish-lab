@@ -28,6 +28,7 @@ export const BODY3D = {
   cookie: SLIME,
   bubble: SLIME,
   shake:  SLIME,
+  glitter: SLIME,
   mochi:  { depth: 0.80, round: 0.50, sheen: 0.55, grain: 0.55, pores: 46, glow: 0.30 },
   butter: { depth: 0.62, round: 0.24, sheen: 0.10, grain: 0.40, pores: 34, glow: 0.22 },
   bun:    { depth: 0.80, round: 0.46, sheen: 0.10, grain: 1.00, pores: 30, glow: 0.10, lean: 0.24, base: 0.10 },

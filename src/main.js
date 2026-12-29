@@ -28,6 +28,7 @@ import { characterFor, CHARACTER_BY_ID, BEFRIEND_SQUISHES, quirkFor, quirkSenten
 import { Mood } from './characters/mood.js';
 import { Collection } from './characters/collection.js';
 import { bindShelf, renderTag } from './ui/shelf.js';
+import { Goals, slimeOfTheDay } from './core/goals.js';
 import { characterVoice } from './audio/characterVoices.js';
 import { drawCharacterCard, shareCard } from './media/card.js';
 
@@ -60,7 +61,8 @@ const sound = new SoundDriver(audio, squishy, {
   onCrunch: (i, coat) => {
     if (coat) renderer.shed(squishy, i); // pieces break off with the sound
     if (settings.haptics) buzz(i);
-    if (squishy.filling.crush && !REDUCED.matches) squishy.jolt(i * squishy.filling.crush); // you see each crunch, not just hear it
+    goals.count('crunch');
+    if (squishy.crush && !REDUCED.matches) squishy.jolt(i * squishy.crush); // you see each crunch, not just hear it
   },
 });
 const renderer = new Renderer($('stage-canvas'));
@@ -75,6 +77,28 @@ const dismissHint = () => {
   setTimeout(() => { $('hint').hidden = true; measureInsets(); }, 450);
 };
 const toast = createToaster($('toast'));
+
+// ---- a small goal for each pair, and a slime of the day ----
+const goalLine = $('goal');
+let goalSeen = '';
+const goals = new Goals({
+  squishies: SQUISHIES, fillings: FILLINGS,
+  onProgress: ({ text, share, finished, today, stamped }) => {
+    const shown = `${text}|${Math.round(share * 100)}|${finished}|${today}|${stamped}`;
+    if (shown === goalSeen) return;
+    goalSeen = shown;
+    goalLine.querySelector('.goal-text').textContent = finished ? `${text}: done` : text;
+    goalLine.querySelector('.goal-today').hidden = !today || stamped;
+    goalLine.dataset.done = String(finished);
+    goalLine.querySelector('.goal-bar i').style.transform = `scaleX(${share})`;
+  },
+  onDone: ({ first, stamp, stamps, pairs }) => {
+    if (stamp) toast(`Slime of the day finished. ${stamps === 1 ? 'Your first stamp!' : `${stamps} stamps so far.`} A new one arrives tomorrow.`, 4600);
+    else toast(first ? `So satisfying. ${pairs === 1 ? 'First goal done!' : `${pairs} different goals done.`}` : 'So satisfying. Done again!', 3400);
+    audio.click(true); setTimeout(() => audio.click(true), 110);
+    if (!REDUCED.matches) squishy.jiggle(260);
+  },
+});
 const counter = new SquishCounter();
 
 // site-wide visitor count, shown as a packaging serial ("No. 01204") in the stage corner
@@ -94,6 +118,7 @@ function startAudio() {
   if (started) return;
   started = true;
   startScreen.classList.add('gone');
+  if (!fromLink && !goals.stamped) setTimeout(() => toast(`Slime of the day: ${slimeOfTheDay(SQUISHIES).jar.label}`, 3400), 2600);
 }
 if (shared) {
   $('start-title').textContent = `Squish this ${SQUISHIES[settings.type].name.toLowerCase()}`;
@@ -179,6 +204,7 @@ squishy.on('press', (c) => {
   const milestone = counter.add();
   if (milestone) toast(milestoneMessage(milestone), 3200);
 });
+squishy.on('press', (c) => { if (c.id !== 'preview' && !c.imprint) goals.count('press'); });
 const uiClick = (high) => audio.click(high);
 
 /** A short automatic squish so a new choice is heard right away. */
@@ -196,6 +222,7 @@ function syncLabels() {
   // squishies without a face (cat paw, dice) hide the option instead of showing a dead switch
   $('face-toggle').closest('.row').hidden = !squishy.type.face;
   syncCharacter();
+  goals.set(settings.type, settings.filling);
 }
 
 // ---- a fresh layer of wax ----
@@ -203,6 +230,7 @@ $('new-coat').addEventListener('click', () => {
   startAudio();
   uiClick(true);
   squishy.shell?.renew();
+  goals.restart();
   squishy.refreshSurface();
   renderer.studio?.loose.clear();
 });
@@ -239,6 +267,7 @@ buildSquishyPicker(typeList, SQUISHIES, (key) => {
   startAudio();
   returnTo = null;
   selectType(key);
+  if (squishy.type.start && squishy.type.start !== settings.filling) selectFilling(squishy.type.start); // a slime opens as itself
   syncLabels();
   persist();
   preview(260, 0.75);
@@ -531,6 +560,7 @@ function frame(now) {
     const place = renderer.real ? 'bench' : 'paper';
     if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
+  goals.update(dt, { held: held > 0, waxLeft: squishy.shell?.left });
   const worn = !!squishy.shell && squishy.shell.left < 0.985;
   if ($('new-coat').hidden === worn) $('new-coat').hidden = !worn;
   record.frame(stageInfo());
@@ -555,7 +585,7 @@ import('./render3d/studio.js').then(({ Studio }) => {
   squishy.surface = (x, y) => studio.front(squishy.type.key, squishy.type, x / squishy.R, -y / squishy.R);
   setPortraits((canvas, type, { filling, ...opts }) => {
     if (studio.lost) return false;
-    studio.portrait(canvas, type, FILLINGS[filling] ?? FILLINGS.butter, opts);
+    studio.portrait(canvas, type, FILLINGS[filling ?? type.start] ?? FILLINGS.butter, opts);
     return true;
   });
   drawSquishyCards(typeList, SQUISHIES, { gently: true });

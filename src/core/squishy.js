@@ -87,6 +87,9 @@ export class Squishy {
   /** 1 while the coat is whole; without its wax the body is soft and hardly crumples. */
   get crispness() { return this.shell ? 0.3 + 0.7 * this.shell.left : 1; }
 
+  /** How much it breaks under a finger: the filling's crunch or the body's own. Wet fillings stay whole. */
+  get crush() { return this.filling.crush ? Math.max(this.filling.crush, this.type.crush ?? 0) : 0; }
+
   jiggle(amount) {
     for (let i = 0; i < this.n; i++) this.velocity[i] += rnd(-amount, amount);
   }
@@ -218,7 +221,7 @@ export class Squishy {
     }
     this.totalDepth = total;
     this.#heal(dt);
-    if (f.crush || this.damage.any) this.#crumble(dt);
+    if (this.crush || this.damage.any) this.#crumble(dt);
 
     const K = (f.k * t.k) / (t.size ?? 1); // small things wobble faster
     // crunchy fillings crumple and stop; wet ones keep their wobble
@@ -312,7 +315,7 @@ export class Squishy {
   #crumble(dt) {
     this.crumbleTime = (this.crumbleTime ?? 0) + dt;
     if (this.crumbleTime < 1 / 32) return;
-    this.damage.step(this.contacts.values(), this.R, (this.filling.crush ?? 0) * this.crispness, this.restTime > HEAL_DELAY, this.crumbleTime);
+    this.damage.step(this.contacts.values(), this.R, this.crush * this.crispness, this.restTime > HEAL_DELAY, this.crumbleTime);
     this.crumbleTime = 0;
   }
 

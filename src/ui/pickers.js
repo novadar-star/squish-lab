@@ -16,7 +16,7 @@ function card(key, item, leading, extraClass = '') {
   b.className = `card press ${extraClass}`.trim();
   b.dataset.v = key;
   b.innerHTML = `${leading}<span class="t"><span></span><em></em></span>`;
-  b.querySelector('.t > span').textContent = item.name;
+  b.querySelector('.t > span').textContent = item.jar?.label ?? item.name; // the tub's own label is shorter
   b.querySelector('em').textContent = item.desc;
   return b;
 }
@@ -45,7 +45,14 @@ function bindPick(container, onPick) {
 }
 
 export function buildSquishyPicker(container, squishies, onPick) {
+  let slimes;
   for (const [key, type] of Object.entries(squishies)) {
+    if (slimes !== !!type.jar) {
+      slimes = !!type.jar;
+      const title = document.createElement('h3');
+      title.className = 'cards-title'; title.textContent = slimes ? 'Slimes' : 'Squishies';
+      container.appendChild(title);
+    }
     const b = card(key, type, '<canvas aria-hidden="true"></canvas>');
     container.appendChild(b);
   }

@@ -352,7 +352,7 @@ export class Studio {
     u.uFill.value.set(fill.plates ?? 0, fill.gel ?? 0, fill.jelly ?? 0, fill.bits === 'crystals' ? 1 : 0);
     u.uDecalRough.value = { paw: 0.34, donut: 0.16, butter: 0.72, cube: 0.3, bun: 0.5 }[type.deco] ?? mat.roughness;
     u.uHole.value = body.solid.hole;
-    u.uCrush.value = (filling.crush ?? 0) * (state?.crispness ?? 1);
+    u.uCrush.value = (state?.crush ?? filling.crush ?? 0) * (state?.crispness ?? 1);
     // the wax shell: only the squishy on the bench can lose it
     const shell = state && fill.plates ? this.#coatFor(body) : null;
     if (state) { state.shell = shell; state.look3d = { color }; }

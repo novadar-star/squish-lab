@@ -156,6 +156,16 @@ float gHeight, gOcc, gCrack, gFace, gBare;
 vec2 gLean;
 uniform vec2 uSettle;
 uniform vec3 uBounce;        // light coming back up off the tray
+/* glitter: flat flakes set in the gel, each tilted its own way, so they flash one by one as the view or the body moves.
+   Returns the flake's color, and in w how much of it you see. */
+float gFlake; vec3 gSpark;
+vec4 flakes(vec3 p, float size, vec3 toEye) {
+  vec3 q = p / size, i = floor(q), r = vec3(h13(i), h13(i + 31.7), h13(i + 67.3)), d = fract(q) - .3 - .4 * r;
+  float seen = smoothstep(.30, .20, length(d)) * step(.34, r.x);
+  float flash = pow(abs(dot(normalize(r - .5), normalize(toEye + vec3(.35, .8, .5)))), 9.);
+  vec3 hue = .5 + .5 * cos(6.283 * (r.y + vec3(0., .33, .67)));
+  return vec4(mix(vec3(1.), hue, .38) * (.60 + 3.2 * flash), seen);
+}
 /* unrolls the body from its front and top, so cracks keep their size wherever you press */
 vec2 unroll(vec3 p) {
   if (uHole > 0.) return p.xy;
@@ -282,6 +292,11 @@ if (uFill.y > .5) {
 if (uFill.z > .5) {
   // jelly: light pools at the bottom, color gathers at the thick edges
   body = mix(pow(body, vec3(1.9)), pow(body, vec3(1.15)), smoothstep(.05, .75, nvw));
+  vec3 toEye = normalize(vViewPosition);
+  vec4 fine = flakes(vRest, .042, toEye), big = flakes(vRest * .93 + 5., .085, toEye);
+  float size = fwidth(vRest.x) + fwidth(vRest.y) + fwidth(vRest.z);   // too far away to make out: fade, so it never flickers
+  fine.w *= 1. - smoothstep(.035, .09, size); big.w *= 1. - smoothstep(.07, .16, size);
+  gSpark = fine.rgb * fine.w + big.rgb * big.w; gFlake = max(fine.w, big.w) * (1. - decal.a);
 }
 if (uFaceBox.w > .5 && vRest.z > 0.) {
   vec2 fd = vRest.xy - uFaceBox.xy, fa = uStretch.xy;
@@ -300,8 +315,12 @@ if (uFill.z > .5) {
   // clear in the middle, deeper toward the edges, where there's more jelly to look through
   float clear = smoothstep(.12, .85, nvw);
   diffuseColor.a = mix(.90, .46, clear);
+  #ifdef DECO_SLIME
+    diffuseColor.a = mix(.96, .84, clear);   // a whole scoop of gel is too thick to see the tub through
+  #endif
   diffuseColor.a = max(diffuseColor.a, max(gFace, decal.a * .82));
   diffuseColor.a = mix(diffuseColor.a, .9, .5 * smoothstep(.3, 1.2, press));
+  gSpark *= 1. - gFace; diffuseColor.a = max(diffuseColor.a, gFlake * .8 * (1. - gFace));
 }
 `;
 
@@ -319,6 +338,7 @@ export const SKIN_GLOW = /* glsl */`
   // near the tray the light comes back up from it
   float upward = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
   totalEmissiveRadiance += diffuseColor.rgb * uBounce * uSettle.y * exp(-vHigh * 1.8) * smoothstep(.35, -.9, upward);
+  if (uFill.z > .5) totalEmissiveRadiance += gSpark * mix(diffuseColor.rgb, vec3(1.), .6) * .7 * gOcc;
   totalEmissiveRadiance += through * glow * (.24 + .55 * pow(1. - nv, 2.) + uFill.z * 1.1 * smoothstep(.55, -.75, vRest.y)) * gOcc * (1. - decal.a * .5);
 }
 `;

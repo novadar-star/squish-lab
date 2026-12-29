@@ -9,7 +9,7 @@ import { painted } from './bench.js';
 const CREAM = '#f6ecdc', MILK = '#fbf6ec', WOOD = '#e6cfae', SAGE = '#cfdcc4', STEEL = '#c6cdd3', PINK = '#f6c9d1', ROSE = '#eba9b7';
 
 const PROPS = {
-  ...Object.fromEntries(['honey', 'boba', 'kiwi', 'cookie', 'bubble', 'shake'].map((key) => [key, () => spoon(-1.02, 0.96)])),
+  ...Object.fromEntries(['honey', 'boba', 'kiwi', 'cookie', 'bubble', 'shake', 'glitter'].map((key) => [key, () => spoon(-1.02, 0.96)])),
   mochi: () => spoon(-0.98, 0.94),
   butter: () => knife(-0.02, 0.90),
   bun: () => [paper(1.36, 1.02, 0, 0.02)],
