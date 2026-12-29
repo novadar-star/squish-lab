@@ -245,13 +245,11 @@ export class Renderer {
       this.tries++;
       this.benched = { studio: this.studio, wait: RETRY * 2 ** (this.tries - 1) }; // 30 s, a minute, two…
       this.studio = null; this.cleared = true;
-    } else if (average < FAST_FRAME && this.level > 0 && this.raises < 2 && ++this.smooth >= 6) {
+    } else if (average < FAST_FRAME && !this.studio.software && this.level > 0 && this.raises < 2 && ++this.smooth >= 6) {
       // it was only busy for a while: take one step back up, but don't keep trying
       this.raises++; this.smooth = 0; this.#setLevel(this.level - 1);
     }
   }
-
-  get struggling() { return this.level > 2; }
 
   #setLevel(level) {
     this.level = level;

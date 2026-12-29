@@ -118,6 +118,7 @@ src/
     studio.js           the 3D scene: lights, camera, drawing one squishy, small portraits
     solid.js            outline → inflated, carved 3D mesh (no DOM, unit-tested)
     bench.js            the table: cloth, tray, slime tub, real shadows, loose pieces
+    detail.js           one tiling texture with bubbles, grain and strands, used on every surface
     room.js             the kitchen behind it, painted once, by day and in the evening
     toppings.js         what's pressed into the slimes
     props.js            one small prop per squishy
@@ -157,6 +158,7 @@ src/
 vendor/
   mediapipe-0.10.14/    hand tracking model and runtime (Apache 2.0)
   three/                the parts of three.js used here, bundled (MIT license)
+pictures/               ready-made picker pictures of every squishy, so loading needs no 3D for them
 api/
   visit.js              visitor + squish counter (Vercel Function, Upstash Redis)
 tests/                  node:test unit tests

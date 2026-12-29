@@ -514,7 +514,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 let last = performance.now();
-let frameCount = 0, dirty = true, lastFace = '';
+let drawnAt = 0, drawCost = 0, dirty = true, lastFace = '';
 const markDirty = () => { dirty = true; };
 ['click', 'input', 'resize'].forEach((type) => window.addEventListener(type, markDirty, { passive: true }));
 REDUCED.addEventListener?.('change', markDirty);
@@ -526,13 +526,13 @@ REDUCED.addEventListener?.('change', markDirty);
 function shouldDraw() {
   if (dirty || tracker.active || record.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
   if (REDUCED.matches) return false;
-  return frameCount % (renderer.struggling ? 6 : 2) === 0;
+  // a picture that takes long to draw is drawn less often, so the page always has time to answer a tap
+  return performance.now() - drawnAt > Math.max(30, drawCost * 5);
 }
 
 function frame(now) {
   const elapsed = (now - last) / 1000, dt = Math.min(0.05, elapsed);
   last = now;
-  frameCount++;
   renderer.tick(dt);
   squishy.R = renderer.fit(squishy.type, squishy.extent);
   const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
@@ -555,8 +555,10 @@ function frame(now) {
   const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;
   if (faceKey !== lastFace) { lastFace = faceKey; dirty = true; }   // a new expression must draw, even when the body is still
   if (shouldDraw()) {
+    const from = performance.now();
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#f2c94c');
+    drawnAt = performance.now(); drawCost += (drawnAt - from - drawCost) * 0.3;
     const place = renderer.real ? 'bench' : 'paper';
     if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
@@ -590,6 +592,6 @@ import('./render3d/studio.js').then(async ({ Studio }) => {
     return true;
   });
   if (shelf.isOpen) shelf.refresh();
-  setTimeout(() => studio.warmSkins(Object.values(SQUISHIES)), 1500);
+  if (!studio.software) setTimeout(() => studio.warmSkins(Object.values(SQUISHIES)), 1500);
   document.fonts?.ready.then(() => studio.repaint()); // the butter wrapper is printed with the page's font
 }).catch((e) => console.info('Squish Lab: 3D is off, using the 2D look.', e?.message ?? e));

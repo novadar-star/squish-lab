@@ -11,6 +11,7 @@ import { paintDecal } from './decals.js';
 import * as glsl from './shaders.js';
 import { Bench } from './bench.js';
 import { Loose } from './loose.js';
+import { paintDetail, DETAIL_SIZE } from './detail.js';
 import { Coat } from '../core/coat.js';
 import { CAMERA } from '../config/stage3d.js';
 
@@ -66,7 +67,7 @@ export class Studio {
       uCount: { value: 0 }, uSoft: { value: 1 }, uCrush: { value: 0 }, uHole: { value: 0 },
       uScale: { value: new T.Color(1, 1, 1) }, uGround: { value: new T.Vector4(0, 1, 0, 1) }, uSettle: { value: new T.Vector2() }, uStretch: { value: new T.Vector4(1, 0, 0, 0) }, uBounce: { value: new T.Color('#ffe9ea').multiplyScalar(0.34) }, uTime: { value: 0 },
       uDecal: { value: null }, uFace: { value: null }, uFaceBox: { value: new T.Vector4() },
-      uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 },
+      uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 }, uStuff: { value: new T.Vector4() },
     };
     this.noDamage = new Uint8Array(DAMAGE_RES ** 3);
     const field = this.damageTexture = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
@@ -75,6 +76,9 @@ export class Studio {
     this.peel = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
     Object.assign(this.peel, { format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, unpackAlignment: 1, needsUpdate: true });
     Object.assign(this.uniforms, { uPeel: { value: this.peel }, uWorn: { value: 0 } });
+    const detail = this.#data(paintDetail(), DETAIL_SIZE, DETAIL_SIZE, T.UnsignedByteType);
+    Object.assign(detail, { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, anisotropy: this.anisotropy });
+    this.uniforms.uDetail = { value: detail };
     this.loose = new Loose();
     this.damageSeen = -1;
     this.tint = new T.Color();
@@ -349,12 +353,13 @@ export class Studio {
     const gloss = Math.min(1, filling.gloss * (type.finish ?? 1)), mat = this.skin.material;
     mat.color.set(type.deco === 'donut' ? '#dfa464' : color);
     mat.roughness = Math.min(0.95, fill.rough + (1 - Math.min(1.1, type.finish ?? 1)) * 0.14);
-    mat.clearcoat = Math.min(1, fill.coat + gloss * 0.15);
+    mat.clearcoat = Math.min(1, Math.max(fill.bits || fill.plates ? 0 : look.shine ?? 0, fill.coat) + gloss * 0.15);
     mat.clearcoatRoughness = fill.gel || fill.jelly ? 0.04 : 0.22;
     mat.sheen = look.sheen * (fill.gel || fill.jelly ? 0.2 : 1);
     mat.sheenRoughness = 0.45;
     mat.sheenColor.set(shade(color, 18));
     u.uLook.value.set(look.sheen, look.grain, look.pores, look.glow);
+    u.uStuff.value.set(...(look.stuff ?? [0.55, 0.35, 0.25, 0.7]));
     u.uFill.value.set(fill.plates ?? 0, fill.gel ?? 0, fill.jelly ?? 0, fill.bits === 'crystals' ? 1 : 0);
     u.uDecalRough.value = { paw: 0.34, donut: 0.16, butter: 0.72, cube: 0.3, bun: 0.5 }[type.deco] ?? mat.roughness;
     u.uHole.value = body.solid.hole;
@@ -512,7 +517,8 @@ export class Studio {
   }
 
   #pieceMaterials() {
-    const make = (o) => this.#splice(new T.MeshPhysicalMaterial(o), true);
+    // `kind` picks the surface in PIECE_COLOR (shaders.js)
+    const make = ({ kind, ...o }) => { const m = new T.MeshPhysicalMaterial(o); if (kind) m.defines[`KIND_${kind}`] = 1; return this.#splice(m, true); };
     const seed = make({ roughness: 0.35, clearcoat: 0.4 });
     const gummy = make({ roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2 });
     return {
@@ -520,9 +526,9 @@ export class Studio {
       bead: make({ roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3 }), seed, sesame: make({ roughness: 0.5 }),
       sprinkle: make({ roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }),
       crystal: make({ roughness: 0.12, transparent: true, opacity: 0.78, clearcoat: 1, clearcoatRoughness: 0.05 }),
-      chunk: make({ roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.93 }), pearl: make({ roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
-      foam: make({ roughness: 0.55, clearcoat: 0.15 }), crumb: make({ roughness: 0.75 }), slice: make({ roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
-      peel: make({ roughness: 0.8 }), biscuit: make({ roughness: 0.72 }), pips: make({ roughness: 0.3 }),
+      chunk: make({ kind: 'CANDY', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.93 }), pearl: make({ roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      foam: make({ kind: 'FOAM', roughness: 0.6, clearcoat: 0.12 }), crumb: make({ kind: 'CRUMB', roughness: 0.78 }), slice: make({ kind: 'FRUIT', roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+      peel: make({ kind: 'CRUMB', roughness: 0.85 }), biscuit: make({ kind: 'CRUMB', roughness: 0.78 }), pips: make({ roughness: 0.3 }),
       leaf: make({ roughness: 0.5, side: T.DoubleSide }), stem: make({ roughness: 0.55 }),
     };
   }
@@ -551,9 +557,12 @@ export class Studio {
       v = put(v, 'common', `#include <common>\n${glsl.VERTEX_PARS}${piece ? glsl.PIECE_PARS : ''}`);
       v = put(v, 'beginnormal_vertex', piece ? glsl.PIECE_NORMAL : glsl.SKIN_NORMAL);
       v = put(v, 'begin_vertex', piece ? glsl.PIECE_POSITION : glsl.SKIN_POSITION);
-      f = put(f, 'common', `#include <common>\n${piece ? 'varying vec3 vTint; varying float vPress;' : ''}`);
+      f = put(f, 'common', `#include <common>\n${piece ? glsl.PIECE_FRAGMENT_PARS : ''}`);
       if (piece) {
         f = put(f, 'color_fragment', 'diffuseColor.rgb = vTint.r < 0. ? clamp(diffuseColor.rgb * (.86 + .34 * vTint.g) + .16 * step(.7, vTint.g), 0., 1.) : vTint;\ndiffuseColor.rgb *= 1. - .3 * smoothstep(.1, 1., vPress);');
+        f = f.replace("diffuseColor.rgb *= 1. - .3 *", `${glsl.PIECE_COLOR}\ndiffuseColor.rgb *= 1. - .3 *`);
+        f = put(f, 'normal_fragment_maps', 'normal = roughen(normal, gBump);\nnonPerturbedNormal = normalize(mix(nonPerturbedNormal, normal, .6));');
+        f = put(f, 'normal_pars_fragment', `#include <normal_pars_fragment>\n${glsl.PIECE_BUMP}`);
         f = put(f, 'emissivemap_fragment', 'totalEmissiveRadiance += diffuseColor.rgb * .10;');
       } else {
         f = put(f, 'normal_pars_fragment', `#include <normal_pars_fragment>\n${glsl.FRAGMENT_PARS}`);
