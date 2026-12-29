@@ -142,7 +142,7 @@ export class Bench {
     if (!this.tub) {
       const { rim, foot, high } = TUB, shell = (a, b, y0, y1, open, arc = [0, Math.PI * 2]) => new T.CylinderGeometry(a, b, y1 - y0, 72, 1, open, ...arc).translate(0, (y0 + y1) / 2, 0);
       const at2 = (y) => foot + (rim - foot) * (y / high), own = this.uniforms;
-      const inside = new T.Mesh(painted(shell(at2(high) - 0.035, foot - 0.03, 0.03, high - 0.02, false), '#ffffff', 0.12), this.tubFill = lit(this, { uOwn: { value: 1 } }, '#ffffff'));
+      const inside = new T.Mesh(painted(shell(at2(high * 0.78) - 0.03, foot - 0.03, 0.03, high * 0.78, false), '#ffffff', 0.12), this.tubFill = lit(this, { uOwn: { value: 1 } }, '#ffffff'));
       const plastic = new T.Mesh(shell(rim, foot, 0, high, true), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.TUB_FRAGMENT, transparent: true, depthWrite: false, uniforms: { uEye: own.uEye, uMood: own.uMood } }));
       const half = 0.78, sticker = new T.Mesh(shell(at2(high * 0.70) + 0.012, at2(high * 0.10) + 0.012, high * 0.10, high * 0.70, true, [-half, half * 2]), new T.ShaderMaterial({ vertexShader: glsl.TUB_VERTEX, fragmentShader: glsl.LABEL_FRAGMENT, uniforms: { uPrint: { value: null }, uWindow: own.uWindow, uMood: own.uMood } }));
       const caster = new T.Mesh(shell(rim, foot, 0, high, false), this.plainCaster);

@@ -32,6 +32,19 @@ function slime(f) {
   }
 }
 
+/** The tub under a slime, drawn before the body so the heap hangs over its rim. Squeezing doesn't move it. */
+export function drawTub(f) {
+  if (!f.type.jar) return;
+  const { ctx, C, toon } = f, R = f.squishy.R, x = C[0], top = C[1] + 0.25 * R, foot = C[1] + 1.20 * R, r = 0.12 * R;
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 0.82 * R, top); ctx.lineTo(x - 0.70 * R, foot - r); ctx.quadraticCurveTo(x - 0.68 * R, foot, x - 0.56 * R, foot);
+  ctx.lineTo(x + 0.56 * R, foot); ctx.quadraticCurveTo(x + 0.68 * R, foot, x + 0.70 * R, foot - r); ctx.lineTo(x + 0.82 * R, top); ctx.closePath();
+  ctx.fillStyle = '#fffaf1'; ctx.fill(); ctx.lineWidth = lineWidth(f); ctx.strokeStyle = toon ? f.ink() : f.col(-20, 1, 1); ctx.stroke();
+  ctx.fillStyle = f.type.jar.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${0.135 * R}px "Mochiy Pop One", sans-serif`;
+  ctx.fillText(f.type.jar.label, x, foot - 0.17 * R, 1.2 * R);
+  ctx.restore();
+}
+
 function butter(f) {
   const { ctx, C, Rs, toon } = f;
   const top = C[1] + Rs * 0.12;

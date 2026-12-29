@@ -1,5 +1,5 @@
 import { createFrame } from './frame.js';
-import { drawSurface, drawOverlay } from './decorations.js';
+import { drawSurface, drawOverlay, drawTub } from './decorations.js';
 import * as fx from './effects.js';
 import { CAMERA, CLIP_REACH } from '../config/stage3d.js';
 
@@ -162,6 +162,7 @@ export class Renderer {
     const f = createFrame(ctx, squishy, { ...look, cx: this.center[0], cy: this.center[1] }, time);
 
     fx.drawShadow(f);
+    drawTub(f);
     fx.drawBody(f);
 
     ctx.save();

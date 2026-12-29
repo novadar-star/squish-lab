@@ -14,7 +14,7 @@ export const GOALS = {
   butter:   { text: 'Knead it for 20 seconds', by: 'knead', goal: 20 },
 };
 /** A slime is all about its toppings, so its own filling asks for those. */
-const SLIME_GOAL = { text: 'Crunch the toppings in', by: 'crunch', goal: 260 };
+const SLIME_GOAL = { text: 'Crunch the toppings in', by: 'crunch', goal: 150 };
 export const goalFor = (type, filling) => (type.jar && filling.key === type.start ? SLIME_GOAL : GOALS[filling.key]);
 
 /** Days in the visitor's own time zone, so the new slime arrives at their midnight. */
@@ -61,12 +61,12 @@ export class Goals {
     if (this.finished || !this.goal) return;
     this.amount += n;
     this.finished = this.amount >= this.goal.goal - 1e-6;
-    this.#tell();
-    if (!this.finished) return;
+    if (!this.finished) { this.#tell(); return; }
     const first = !this.done.has(this.id), stamp = this.isToday && !this.stamped;
     this.done.add(this.id);
     if (stamp) this.stamps.push(this.today());
     try { this.storage?.setItem(KEY, JSON.stringify({ done: [...this.done], stamps: this.stamps })); } catch { /* storage blocked */ }
+    this.#tell();
     this.onDone({ first, stamp, stamps: this.stamps.length, pairs: this.done.size });
   }
 
