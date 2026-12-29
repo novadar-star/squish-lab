@@ -10,7 +10,7 @@ import { Renderer } from './render/renderer.js';
 import { bindPointerInput } from './input/pointer.js';
 import { HandTracker } from './input/handTracker.js';
 import { setPortraits } from './render/thumbnail.js';
-import { drawSquishyCards, buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
+import { buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
 import { bindToggle, bindSegmented } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
 import { renderCameraStatus, renderGuide, renderHands } from './ui/panels.js';
@@ -468,8 +468,8 @@ for (const id of ['camera-quick', 'camera-button']) for (const type of ['pointer
 $('start').addEventListener('click', () => setTimeout(async () => {
   if (inApp || navigator.connection?.saveData || !matchMedia('(pointer: fine)').matches) return;
   const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? [];
-  if (devices.some((d) => d.kind === 'videoinput')) tracker.warm();
-}, 3000), { once: true });
+  if (devices.some((d) => d.kind === 'videoinput')) (await import('./input/handModel.js')).prefetch();
+}, 9000), { once: true });
 $('camera-button').addEventListener('click', async () => {
   const button = $('camera-button');
   uiClick(true);
@@ -526,7 +526,7 @@ REDUCED.addEventListener?.('change', markDirty);
 function shouldDraw() {
   if (dirty || tracker.active || record.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
   if (REDUCED.matches) return false;
-  return frameCount % 2 === 0;
+  return frameCount % (renderer.struggling ? 6 : 2) === 0;
 }
 
 function frame(now) {
@@ -579,8 +579,9 @@ setMuted(settings.muted);
 requestAnimationFrame(frame);
 
 // ---- 3D: loads after the page is usable; without WebGL the 2D drawing simply stays ----
-import('./render3d/studio.js').then(({ Studio }) => {
+import('./render3d/studio.js').then(async ({ Studio }) => {
   const studio = new Studio();
+  await studio.prepare({ key: squishy.type.key, type: squishy.type, fillingKey: squishy.filling.key, filling: squishy.filling, color: settings.color });
   renderer.useStudio(studio, new URLSearchParams(location.search).get('quality') === 'high');
   squishy.surface = (x, y) => studio.front(squishy.type.key, squishy.type, x / squishy.R, -y / squishy.R);
   setPortraits((canvas, type, { filling, ...opts }) => {
@@ -588,7 +589,7 @@ import('./render3d/studio.js').then(({ Studio }) => {
     studio.portrait(canvas, type, FILLINGS[filling ?? type.start] ?? FILLINGS.butter, opts);
     return true;
   });
-  drawSquishyCards(typeList, SQUISHIES, { gently: true });
-  shelf.refresh();
+  if (shelf.isOpen) shelf.refresh();
+  setTimeout(() => studio.warmSkins(Object.values(SQUISHIES)), 1500);
   document.fonts?.ready.then(() => studio.repaint()); // the butter wrapper is printed with the page's font
 }).catch((e) => console.info('Squish Lab: 3D is off, using the 2D look.', e?.message ?? e));

@@ -1,5 +1,3 @@
-import { drawThumbnail } from '../render/thumbnail.js';
-
 /** Tiny sound-shape icons for the filling cards (32×22 viewBox). */
 const WAVE_ICONS = {
   crackle: 'M1 11h3l1-6 1 10 1-8 1 5 1-3h2l1-7 1 12 1-9 1 4h3l1-5 1 8 1-4h5',
@@ -53,19 +51,10 @@ export function buildSquishyPicker(container, squishies, onPick) {
       title.className = 'cards-title'; title.textContent = slimes ? 'Slimes' : 'Squishies';
       container.appendChild(title);
     }
-    const b = card(key, type, '<canvas aria-hidden="true"></canvas>');
+    const b = card(key, type, `<img src="pictures/${key}.webp" alt="" width="38" height="38" decoding="async">`);
     container.appendChild(b);
   }
-  drawSquishyCards(container, squishies);
   bindPick(container, onPick);
-}
-
-/** (Re)draws the pictures on the squishy cards. `gently` spreads them out so the page stays smooth. */
-export async function drawSquishyCards(container, squishies, { gently = false } = {}) {
-  for (const b of container.querySelectorAll('[data-v]')) {
-    if (gently) await new Promise((next) => setTimeout(next, 60));
-    drawThumbnail(b.querySelector('canvas'), squishies[b.dataset.v]);
-  }
 }
 
 export function buildFillingPicker(container, fillings, onPick) {

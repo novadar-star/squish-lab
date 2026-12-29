@@ -24,7 +24,7 @@ test('a slow device gives up sharpness, then shadows, then background, then loos
   assert.equal(r.level, STEPS.length - 1);
   assert.ok(r.studio, 'still 3D: slow is not the same as impossible');
   const changed = studio.seen.map((s, i) => Object.keys(s).find((k) => String(s[k]) !== String(STEPS[i][k])));
-  assert.deepEqual(changed, ['density', 'density', 'shadow', 'plain', 'loose']);
+  assert.deepEqual(changed, ['density', 'density', 'shadow', 'plain', 'loose', 'density']);
 });
 
 test('a smooth device keeps everything', () => {

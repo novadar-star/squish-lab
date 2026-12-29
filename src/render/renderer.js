@@ -8,6 +8,7 @@ const FAST_FRAME = 1 / 57;    // and this good for a while earns one back
 const HOPELESS_FRAME = 0.35;  // worse than this with everything given up: 3D can't really run here
 const HICCUP = 0.6;           // a single longer frame is a pause, not a slow device
 const SETTLE = 2;             // seconds to ignore after loading or coming back to the tab
+const VERY_SLOW = 0.14;       // worse than this skips a step, so a struggling device recovers in seconds
 const RETRY = 30;             // seconds in 2D before 3D gets another try (doubles each time)
 
 /** What a slow device gives up, in this order: sharpness, soft shadows, background detail, loose pieces. */
@@ -18,7 +19,14 @@ export const STEPS = [
   { density: 0.55, shadow: [160, 14], plain: false, loose: 200 },
   { density: 0.55, shadow: [160, 14], plain: true, loose: 200 },
   { density: 0.55, shadow: [160, 14], plain: true, loose: 60 },
+  { density: 0.4, shadow: [160, 14], plain: true, loose: 60 },
 ];
+/**
+ * The most pixels a 3D frame may have, whatever the screen: a sharp laptop asks for 5 million or more,
+ * drawn 60 times a second, which is what ran some graphics chips out of memory.
+ */
+const MOST_PIXELS = { stage: 2.2e6, clip: 5e6, page: 4e6 };
+const within = (width, height, density, most) => Math.min(density, Math.sqrt(most / Math.max(1, width * height)));
 
 /**
  * Draws the squishy onto a canvas: the cartoon look with 2D layers, the realistic look by copying
@@ -56,7 +64,11 @@ export class Renderer {
   }
 
   /** @param insist keep full 3D quality however slow it is (?quality=high, for screenshots) */
-  useStudio(studio, insist = false) { Object.assign(this, { studio, insist, cleared: true }); this.rest(); }
+  useStudio(studio, insist = false) {
+    Object.assign(this, { studio, insist, cleared: true });
+    this.rest();
+    if (studio.software && !insist) this.#setLevel(STEPS.length - 1); // no graphics chip: start light instead of freezing first
+  }
 
   /** Raises the pixel density so a recorded clip is drawn at full HD even on a standard screen. */
   setSharp(on, radius = this.radius) {
@@ -75,7 +87,7 @@ export class Renderer {
   resize() {
     this.stale = false;
     const box = this.#measure();
-    this.dpr = Math.max(this.sharp, Math.min(2, window.devicePixelRatio || 1));
+    this.dpr = Math.max(this.sharp, within(box.width, box.height, Math.min(2, window.devicePixelRatio || 1), MOST_PIXELS.page));
     this.width = box.width;
     this.height = box.height;
     this.canvas.width = Math.round(box.width * this.dpr);
@@ -157,6 +169,11 @@ export class Renderer {
     this.shown = squishy;
     squishy.stretchy = false;
     squishy.shell = null; // the 3D look puts it back when there's wax
+    if (this.studio && this.studio.losses > (this.lossesSeen ?? 0)) {
+      // the graphics chip gave up: come back lighter, and after the second time stay with the drawing
+      this.lossesSeen = this.studio.losses;
+      if (this.lossesSeen > 1) this.studio = null; else this.#setLevel(STEPS.length - 1);
+    }
     this.real = !!this.studio && !this.studio.lost && !look.toon;
     if (this.real) { this.#drawReal(squishy, look, time, hands, accent); return; }
     const f = createFrame(ctx, squishy, { ...look, cx: this.center[0], cy: this.center[1] }, time);
@@ -223,7 +240,7 @@ export class Renderer {
     if (pace.frames < 50 && pace.time < 3) return;
     const average = pace.time / pace.frames;
     this.pace = { time: 0, frames: 0, wait: 0 };
-    if (average > SLOW_FRAME && this.level < STEPS.length - 1) { this.#setLevel(this.level + 1); this.smooth = 0; }
+    if (average > SLOW_FRAME && this.level < STEPS.length - 1) { this.#setLevel(Math.min(STEPS.length - 1, this.level + (average > VERY_SLOW ? 2 : 1))); this.smooth = 0; }
     else if (average > HOPELESS_FRAME) {
       this.tries++;
       this.benched = { studio: this.studio, wait: RETRY * 2 ** (this.tries - 1) }; // 30 s, a minute, two…
@@ -233,6 +250,8 @@ export class Renderer {
       this.raises++; this.smooth = 0; this.#setLevel(this.level - 1);
     }
   }
+
+  get struggling() { return this.level > 2; }
 
   #setLevel(level) {
     this.level = level;
@@ -256,7 +275,7 @@ export class Renderer {
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
       view: { width, height, center: this.center, unit: this.radius, zoom: this.#stepBack(squishy) }, orbit: this.orbit,
-      density: this.dpr * (this.sharp ? 1 : STEPS[this.level].density),
+      density: this.insist ? this.dpr : this.sharp ? within(width, height, this.dpr, MOST_PIXELS.clip) : within(width, height, this.dpr, MOST_PIXELS.stage) * STEPS[this.level].density,
     });
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, 0, 0, width, height);

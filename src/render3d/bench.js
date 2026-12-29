@@ -170,6 +170,17 @@ export class Bench {
     this.plain = plain; this.propKey = null;
   }
 
+  /** Compiles what the shadow needs ahead of time. */
+  async prepare(gl) {
+    const passes = [this.soften, this.smooth].map((m) => new T.Mesh(this.quad.geometry, m)), set = new T.Scene().add(...passes);
+    for (const scene of [this.casters, set]) {
+      gl.setRenderTarget(this.targets[0]);
+      const ready = gl.compileAsync(scene, this.eye);
+      gl.setRenderTarget(null);
+      await ready;
+    }
+  }
+
   /** Draws the shadow of the body as it is right now. `rig` holds its place on the tray. */
   castShadow(gl, geometry, rig, color) {
     const [along, down, rough, light] = this.targets, was = gl.getClearAlpha();

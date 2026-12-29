@@ -14,6 +14,9 @@ let files = null;             // kept, so turning the camera off and on again do
 let downloaded = {};
 const listeners = new Set();
 
+/** Puts both files in the browser's own cache, quietly, so a later start doesn't wait for the network. */
+export const prefetch = () => Promise.all(Object.values(FILES).map((f) => fetch(FOLDER + f.name, { priority: 'low' }).then((r) => r.blob()))).catch(() => {});
+
 /** Fetches both big files at the same time. Safe to call early, and more than once. */
 export function download(onProgress) {
   if (onProgress) { listeners.add(onProgress); onProgress(share()); }

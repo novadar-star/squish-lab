@@ -29,6 +29,7 @@ const WHITE = new T.Color(1, 1, 1);
 const FACE_HALF = 0.62;            // half of the face texture's reach, times the face size
 const OUTLINE_RES = 256;
 const DECAL_RES = 2048, FACE_RES = 640;
+const PRINTED = new Set(['paw', 'cube', 'butter', 'bun', 'donut', 'berry']); // bodies with something printed on them; see decals.js
 
 export class Studio {
   constructor() {
@@ -38,11 +39,13 @@ export class Studio {
     this.gl.toneMapping = T.NeutralToneMapping;
     this.gl.toneMappingExposure = 1;
     this.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy());
-    this.lost = false;
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    const info = this.gl.getContext().getExtension('WEBGL_debug_renderer_info');
+    this.software = /swiftshader|llvmpipe|software|basic render/i.test(info ? this.gl.getContext().getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
+    this.lost = false; this.losses = 0;
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.losses++; });
     this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scene.environment = this.#light(); });
     this.small = matchMedia('(pointer: coarse)').matches; // phones and tablets: the picture is small, so fewer points do
-    this.detail = this.small ? 132 : 240;
+    this.detail = this.small ? 132 : 190;
 
     this.scene = new T.Scene();
     this.scene.environment = this.#light();
@@ -76,7 +79,8 @@ export class Studio {
     this.damageSeen = -1;
     this.tint = new T.Color();
 
-    this.decal = this.#painted(DECAL_RES, true);
+    this.decal = this.#painted(this.small ? DECAL_RES / 2 : DECAL_RES, true);
+    this.blank = this.#painted(4);
     this.face = this.#painted(FACE_RES, true);
     this.uniforms.uDecal.value = this.decal.texture;
     this.uniforms.uFace.value = this.face.texture;
@@ -99,6 +103,8 @@ export class Studio {
     this.bench.setDetail(...shadow);
     this.bench.setPlain(plain);
     this.loose.limitTo(loose);
+    this.light = plain; this.built = '';   // a body with fewer points
+
   }
 
   // ---- one frame ----
@@ -363,7 +369,8 @@ export class Studio {
     u.uTime.value = time;
 
     const paintKey = `${type.deco}|${color}`;
-    if (this.decal.key !== paintKey) { this.decal.key = paintKey; paintDecal(this.decal.canvas, type.deco, color); this.decal.texture.needsUpdate = true; }
+    u.uDecal.value = (PRINTED.has(type.deco) ? this.decal : this.blank).texture;
+    if (PRINTED.has(type.deco) && this.decal.key !== paintKey) { this.decal.key = paintKey; paintDecal(this.decal.canvas, type.deco, color); this.decal.texture.needsUpdate = true; }
     this.#paintFace(type, color, expr, depth);
 
     if (fill.jelly) this.#float(body.byFilling.get(fillingKey)[0], state, color, time);
@@ -416,6 +423,27 @@ export class Studio {
     g.drawImage(image, 0, 0, px, px);
   }
 
+  /** Gets the first picture ready without freezing the page: the graphics chip compiles on the side. */
+  async prepare(look) {
+    this.#dress({ ...look, expr: null, state: null });
+    this.bench.group.visible = true;
+    this.bench.setProp(look.key);
+    this.bench.setTub(look.type.jar, 1, look.color, this.rig.position);
+    await this.gl.compileAsync(this.scene, this.camera);
+    await this.bench.prepare(this.gl);
+  }
+
+  /** Then the skins of the other squishies, one at a time while nothing else is going on. */
+  async warmSkins(types) {
+    const spare = new T.Mesh(this.skin.geometry);
+    for (const clear of [false, true]) for (const deco of new Set(types.map((t) => t.deco ?? 'plain'))) {
+      if (this.lost || this.skins.has(deco + clear)) continue;
+      await new Promise((next) => setTimeout(next, 350));
+      spare.material = this.#skin(deco, clear);
+      await this.gl.compileAsync(spare, this.camera, this.scene);
+    }
+  }
+
   /** Prints labels again (fonts arrived late). */
   repaint() { this.decal.key = null; this.bench.labels.clear(); this.bench.tubKey = null; }
 
@@ -434,7 +462,7 @@ export class Studio {
       const shadow = build(84), lean = solid.look.lean ?? 0, up = [0, Math.cos(lean), Math.sin(lean)], p = shadow.getAttribute('position').array;
       let low = 0; // how far below its center the leaning body touches the tray
       for (let i = 0; i < p.length; i += 3) low = Math.max(low, -(p[i + 1] * up[1] + p[i + 2] * up[2]));
-      this.bodies.set(key, { solid, geometry: build(this.detail), shadow, ground: [...up, low], own: this.#pieces(bodyPieces(solid, type)), byFilling: new Map() });
+      this.bodies.set(key, { solid, build, geometry: null, light: null, shadow, ground: [...up, low], own: this.#pieces(bodyPieces(solid, type)), byFilling: new Map() });
     }
     return this.bodies.get(key);
   }
@@ -447,7 +475,7 @@ export class Studio {
     this.rig.remove(...this.attached);
     this.attached = [...body.own, ...body.byFilling.get(fillingKey)];
     if (this.attached.length) this.rig.add(...this.attached);
-    this.skin.geometry = body.geometry;
+    this.skin.geometry = this.light ? (body.light ??= body.build(100)) : (body.geometry ??= body.build(this.detail));
     this.skin.material = this.#skin(type.deco ?? 'plain', !!fill.jelly);
   }
 
