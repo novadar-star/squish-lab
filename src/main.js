@@ -389,6 +389,32 @@ for (const chip of [$('chip-type'), $('chip-filling')]) {
   });
 }
 
+// ---- hide every button (H): just the squishy, for squishing in peace or filming ----
+const app = document.querySelector('.app'), showButtons = $('show-buttons');
+let quietTimer = 0, panelBefore = true;
+const wake = () => {
+  if (!app.dataset.clean) return;
+  app.dataset.clean = 'on';
+  clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => { if (app.dataset.clean) app.dataset.clean = 'quiet'; }, 2500);
+};
+function setClean(on) {
+  if (on === !!app.dataset.clean) return;
+  showButtons.hidden = !on;
+  if (on) { panelBefore = settings.panelOpen; app.dataset.clean = 'on'; wake(); } else { delete app.dataset.clean; clearTimeout(quietTimer); }
+  if (!PHONE.matches) setPanelOpen(on ? false : panelBefore);
+  if (on) showButtons.focus({ preventScroll: true }); else $('clean-toggle').focus({ preventScroll: true });
+  requestAnimationFrame(measureInsets);
+  markDirty();
+}
+$('clean-toggle').addEventListener('click', () => { startAudio(); setClean(true); });
+showButtons.addEventListener('click', () => setClean(false));
+for (const type of ['pointermove', 'pointerdown']) window.addEventListener(type, wake, { passive: true });
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
+  setClean(!app.dataset.clean);
+});
+
 // ---- sound on/off (M) ----
 const soundButton = $('sound-toggle');
 function setMuted(muted) {
@@ -495,6 +521,7 @@ $('camera-button').addEventListener('click', async () => {
 
 // ---- keep the squishy clear of the title and buttons, whatever their size (long names wrap on small phones) ----
 function measureInsets() {
+  if (app.dataset.clean) { renderer.setInsets(28, 28); return; }
   const st = stage.getBoundingClientRect();
   const title = document.querySelector('.hud-title').getBoundingClientRect();
   const lowest = Math.min(
@@ -514,20 +541,17 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 let last = performance.now();
-let drawnAt = 0, drawCost = 0, dirty = true, lastFace = '';
+let dirty = true, lastFace = '';
 const markDirty = () => { dirty = true; };
 ['click', 'input', 'resize'].forEach((type) => window.addEventListener(type, markDirty, { passive: true }));
 REDUCED.addEventListener?.('change', markDirty);
 
 /**
- * Drawing is the expensive part. When the squishy is at rest it only breathes, so draw at
- * half rate; with reduced motion it doesn't breathe at all, so don't redraw until something changes.
+ * Drawing is the expensive part, so nothing is drawn while nothing changes: a squishy at rest costs no power.
  */
 function shouldDraw() {
   if (dirty || tracker.active || record.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
-  if (REDUCED.matches) return false;
-  // a picture that takes long to draw is drawn less often, so the page always has time to answer a tap
-  return performance.now() - drawnAt > Math.max(30, drawCost * 5);
+  return false;
 }
 
 function frame(now) {
@@ -541,7 +565,6 @@ function frame(now) {
   squishy.fadeCracks(dt);
 
   renderer.keepPace(elapsed);
-  renderer.sway(hover, dt, REDUCED.matches);
   if (renderer.moving) dirty = true;
   const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
   const watch = hover ?? (touchAt && now - touchAt.t < 2500 ? touchAt.at : null);
@@ -552,13 +575,11 @@ function frame(now) {
   const expr = mood.update(now / 1000, dt, Math.min(1, held), pointer, squishy.stretch.amount);
   if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
   for (const event of mood.takeEvents()) onQuirk(event);
-  const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(2)}${expr.look[1].toFixed(2)}`;
+  const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(1)}${expr.look[1].toFixed(1)}`;
   if (faceKey !== lastFace) { lastFace = faceKey; dirty = true; }   // a new expression must draw, even when the body is still
   if (shouldDraw()) {
-    const from = performance.now();
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#f2c94c');
-    drawnAt = performance.now(); drawCost += (drawnAt - from - drawCost) * 0.3;
     const place = renderer.real ? 'bench' : 'paper';
     if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }
@@ -592,6 +613,7 @@ import('./render3d/studio.js').then(async ({ Studio }) => {
     return true;
   });
   if (shelf.isOpen) shelf.refresh();
-  if (!studio.software) setTimeout(() => studio.warmSkins(Object.values(SQUISHIES)), 1500);
-  document.fonts?.ready.then(() => studio.repaint()); // the butter wrapper is printed with the page's font
+  // pointing at a card gets that squishy ready, so the ones nobody picks cost nothing
+  typeList.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-v]'); if (b) studio.ready(SQUISHIES[b.dataset.v], !!SQUISHIES[b.dataset.v].start && SQUISHIES[b.dataset.v].start === 'jelly'); }, { passive: true });
+  document.fonts?.ready.then(() => { studio.repaint(); markDirty(); }); // the butter wrapper is printed with the page's font
 }).catch((e) => console.info('Squish Lab: 3D is off, using the 2D look.', e?.message ?? e));

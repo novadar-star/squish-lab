@@ -222,6 +222,22 @@
 .shelf-button.bump { animation: bump .5s var(--ease-out); }
 @keyframes bump { 30% { transform: scale(1.12); } }
 
+/* words beside the corner icons when there's room; the icons alone when there isn't */
+.wide { display: none; }
+@media (min-width: 1180px) {
+  .wide { display: inline; font-size: 13.5px; font-weight: 700; }
+  .panel-toggle { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px 0 9px; }
+}
+/* on phones one button hides everything; the sheet already swipes away on its own */
+@media (max-width: 820px) { #panel-toggle { display: none; } }
+/* everything hidden: only the squishy, and a way back that shows itself when you move or tap */
+.show-buttons { position: absolute; z-index: 7; top: 16px; right: max(16px, env(safe-area-inset-right, 0px)); transition: opacity .3s var(--ease-out); }
+.app[data-clean] :is(.hud, .actions, .tag, .serial) { opacity: 0; visibility: hidden; pointer-events: none; }
+.app[data-clean="quiet"] .show-buttons:not(:focus-visible) { opacity: 0; }
+@media (max-width: 820px) { .app[data-clean] .rail { transform: translateY(100%); } .app[data-clean] .stage { height: 100%; } }
+/* the camera part of the panel is only there while it has something to say; "Use hands" starts it */
+@media (min-width: 821px) { .camera-group:not(:has(.hands:not([hidden]), .status:not([hidden]))) { display: none; } }
+
 /* ---------- lot number (the visitor count, printed quietly in the corner) ---------- */
 .serial {
   position: absolute;
@@ -288,8 +304,12 @@ input[type=range] { flex: 1; min-width: 0; accent-color: var(--ink); }
 .card[aria-pressed="true"] .wave { color: var(--ink); }
 
 /* ---------- about ---------- */
-.about summary { cursor: pointer; }
+.about summary { cursor: pointer; list-style: none; }
+.about summary::-webkit-details-marker { display: none; }
+.about summary::after { content: ''; width: 8px; height: 8px; margin-right: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.about[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .about summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+.about > :is(.seg, .row) { margin-top: 10px; }
 .about p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
 .about a { color: var(--ink); }
 

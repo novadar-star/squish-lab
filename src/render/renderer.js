@@ -1,7 +1,7 @@
 import { createFrame } from './frame.js';
 import { drawSurface, drawOverlay, drawTub } from './decorations.js';
 import * as fx from './effects.js';
-import { CAMERA, CLIP_REACH } from '../config/stage3d.js';
+import { CLIP_REACH } from '../config/stage3d.js';
 
 const SLOW_FRAME = 1 / 40;    // a steady average worse than this gives up one step of detail
 const FAST_FRAME = 1 / 57;    // and this good for a while earns one back
@@ -13,11 +13,11 @@ const RETRY = 30;             // seconds in 2D before 3D gets another try (doubl
 
 /** What a slow device gives up, in this order: sharpness, soft shadows, background detail, loose pieces. */
 export const STEPS = [
-  { density: 1, shadow: [320, 32], plain: false, loose: 200 },
-  { density: 0.75, shadow: [320, 32], plain: false, loose: 200 },
-  { density: 0.55, shadow: [320, 32], plain: false, loose: 200 },
-  { density: 0.55, shadow: [160, 14], plain: false, loose: 200 },
-  { density: 0.55, shadow: [160, 14], plain: true, loose: 200 },
+  { density: 1, shadow: [320, 32], plain: false, loose: 100 },
+  { density: 0.75, shadow: [320, 32], plain: false, loose: 100 },
+  { density: 0.55, shadow: [320, 32], plain: false, loose: 100 },
+  { density: 0.55, shadow: [160, 14], plain: false, loose: 100 },
+  { density: 0.55, shadow: [160, 14], plain: true, loose: 100 },
   { density: 0.55, shadow: [160, 14], plain: true, loose: 60 },
   { density: 0.4, shadow: [160, 14], plain: true, loose: 60 },
 ];
@@ -50,7 +50,6 @@ export class Renderer {
     this.box = { left: 0, top: 0 };
     this.studio = null;      // set by useStudio once the 3D renderer is ready
     this.real = false;       // the last frame was 3D
-    this.orbit = [0, 0];     // the camera drifts a little with the mouse, so you can see it's all solid
     this.sharp = 0;          // lowest pixel density allowed (raised while recording)
     this.level = 0;          // how many STEPS of detail have been given up
     this.pace = { time: 0, frames: 0, wait: SETTLE };
@@ -128,7 +127,7 @@ export class Renderer {
   /** True while still gliding toward a new layout (and right after a resize clears the canvas). */
   get moving() {
     if (!this.target || this.cleared) { this.cleared = false; return true; }
-    if (this.swaying || (this.real && this.studio?.loose.moving)) return true;
+    if (this.real && this.studio?.loose.moving) return true;
     return Math.abs(this.target.radius - this.radius) > 0.3 || Math.abs(this.target.center[0] - this.center[0]) > 0.3 || Math.abs(this.target.center[1] - this.center[1]) > 0.3;
   }
 
@@ -200,18 +199,6 @@ export class Renderer {
     fx.drawHandCursors(f, hands, accent);
   }
 
-  /**
-   * Moves the camera a little around the bench with the mouse, so you can see everything is solid.
-   * It holds still while pressed, or the surface would slide under the finger.
-   */
-  sway(hover, dt, still) {
-    if (!this.real || this.shown?.anyHeld) return;
-    const at = (v, reach) => (hover && !still ? Math.max(-1, Math.min(1, v / Math.max(1, reach))) : 0), k = still ? 1 : 1 - Math.exp(-dt * 4);
-    const goal = [at(hover?.[0], this.width / 2) * CAMERA.orbit[0], -at(hover?.[1], this.height / 2) * CAMERA.orbit[1]];
-    this.swaying = Math.abs(goal[0] - this.orbit[0]) + Math.abs(goal[1] - this.orbit[1]) > 0.002;
-    this.orbit = this.orbit.map((v, i) => v + (goal[i] - v) * k);
-  }
-
   /** Lets the pace settle before judging it again: after loading, or when the tab comes back. */
   rest(seconds = SETTLE) { this.pace = { time: 0, frames: 0, wait: seconds }; }
 
@@ -272,7 +259,7 @@ export class Renderer {
     const image = this.studio.stage({
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
-      view: { width, height, center: this.center, unit: this.radius, zoom: this.#stepBack(squishy) }, orbit: this.orbit,
+      view: { width, height, center: this.center, unit: this.radius, zoom: this.#stepBack(squishy) },
       density: this.insist ? this.dpr : this.sharp ? within(width, height, this.dpr, MOST_PIXELS.clip) : within(width, height, this.dpr, MOST_PIXELS.stage) * STEPS[this.level].density,
     });
     ctx.imageSmoothingQuality = 'high';

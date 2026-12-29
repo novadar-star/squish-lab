@@ -145,9 +145,9 @@ export class Studio {
    * The squishy on its bench, filling the whole stage.
    * @param view { width, height, center: [x, y], unit } in CSS pixels: the tray's middle goes to `center`,
    *             and one stage unit there is `unit` pixels
-   * @param orbit [around, up] small camera drift; density = device pixels per CSS pixel
+   * @param device pixels per CSS pixel
    */
-  stage({ view, orbit = [0, 0], density, ...look }) {
+  stage({ view, density, ...look }) {
     const { state } = look, u = this.uniforms, body = this.#dress(look), ground = body.ground, k = state.R / view.unit, sq = state.squash;
     u.uGround.value.set(...ground);
     const { lean = 0, turn = 0, base = 0, back = 0, lift = 0 } = body.solid.look;
@@ -157,8 +157,8 @@ export class Studio {
     this.rig.position.set(state.center.x / view.unit, (ground[3] + lift) * k, (state.center.y / view.unit) * 0.4 - back);
     this.rig.updateMatrixWorld(true);
 
-    const { distance: D, aim } = CAMERA, pitch = CAMERA.pitch + orbit[1], { width: w, height: h, center: [cx, cy], unit, zoom = 1 } = view, cam = this.camera;
-    cam.position.set(Math.sin(orbit[0]) * Math.cos(pitch) * D, aim + Math.sin(pitch) * D, Math.cos(orbit[0]) * Math.cos(pitch) * D);
+    const { distance: D, aim } = CAMERA, { pitch } = CAMERA, { width: w, height: h, center: [cx, cy], unit, zoom = 1 } = view, cam = this.camera;
+    cam.position.set(0, aim + Math.sin(pitch) * D, Math.cos(pitch) * D);
     cam.up.set(0, 1, 0);
     cam.lookAt(0, aim, 0);
     // a lens shifted so the tray sits in the free space between the title and the label
@@ -230,8 +230,9 @@ export class Studio {
     const { list } = mesh.userData, at = mesh.geometry.getAttribute('aAt'), tint = mesh.geometry.getAttribute('aTint'), turn = mesh.geometry.getAttribute('aTurn');
     const own = new T.Color(color), dt = Math.min(0.05, Math.max(0, time - (this.floatTime ?? time)));
     this.floatTime = time;
+    this.drift = (this.drift ?? 0) + dt; // only moves on while something is being drawn
     list.forEach((p, i) => {
-      const t = state && !state.still ? time * 0.35 + p.phase : p.phase, away = [0, 0, 0];
+      const t = state && !state.still ? this.drift * 0.35 + p.phase : p.phase, away = [0, 0, 0];
       for (const c of state?.contacts.values() ?? []) {
         if (!c.spot || c.depth < 0.02) continue;
         const d = p.home.map((v, k) => v - c.spot.at[k] * 0.75), l = Math.hypot(...d) || 1, push = 0.34 * c.depth * Math.exp((-l * l) / 0.22);
@@ -387,8 +388,8 @@ export class Studio {
     if (pull) { const v = u.uStretch.value, l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; }
     let sx = 1, sy = 1, count = 0;
     if (state) {
-      const breath = state.still ? 1 : 1 + 0.006 * Math.sin(time * 1.7), sq = state.squash;
-      sx = (1 + WIDEN * sq) / breath ** 0.5; sy = (1 - FLATTEN * sq) * breath;
+      const sq = state.squash;
+      sx = 1 + WIDEN * sq; sy = 1 - FLATTEN * sq;
       // the deepest contacts win when there are more than the shader takes
       const contacts = [...state.contacts.values()].filter((c) => c.depth > 0.01).sort((a, b) => b.depth - a.depth).slice(0, glsl.MAX_CONTACTS);
       for (const c of contacts) {
@@ -438,15 +439,11 @@ export class Studio {
     await this.bench.prepare(this.gl);
   }
 
-  /** Then the skins of the other squishies, one at a time while nothing else is going on. */
-  async warmSkins(types) {
-    const spare = new T.Mesh(this.skin.geometry);
-    for (const clear of [false, true]) for (const deco of new Set(types.map((t) => t.deco ?? 'plain'))) {
-      if (this.lost || this.skins.has(deco + clear)) continue;
-      await new Promise((next) => setTimeout(next, 350));
-      spare.material = this.#skin(deco, clear);
-      await this.gl.compileAsync(spare, this.camera, this.scene);
-    }
+  /** Compiles one squishy's skin on the side, before it's picked. */
+  ready(type, clear) {
+    const deco = type.deco ?? 'plain';
+    if (this.lost || this.skins.has(deco + clear)) return;
+    this.gl.compileAsync(new T.Mesh(this.skin.geometry, this.#skin(deco, clear)), this.camera, this.scene);
   }
 
   /** Prints labels again (fonts arrived late). */

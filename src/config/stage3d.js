@@ -9,7 +9,6 @@ export const CAMERA = {
   pitch: 27 * (Math.PI / 180),   // looking down
   distance: 6.4,                 // closer than the old 9, so nearer things look nearer
   aim: 0.62,                     // height above the tray that sits at the middle of the free space
-  orbit: [0.13, 0.05],           // how far the view drifts with the mouse: around, up and down (radians)
 };
 
 export const TRAY = { x: 1.46, z: 1.16, corner: 0.34, lip: 0.075, wall: 0.055, thick: 0.07 };

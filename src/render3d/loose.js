@@ -5,7 +5,7 @@ import { TRAY } from '../config/stage3d.js';
  * little, slide off the squishy, land inside the tray and come to rest. Plain numbers in stage units
  * (the tray floor is y = 0), so it runs in tests; bench.js draws them.
  */
-export const MAX_LOOSE = 200;
+export const MAX_LOOSE = 100;
 const GRAVITY = 9.5, STEP = 1 / 60;
 const EDGE = { x: TRAY.x - 0.16, z: TRAY.z - 0.16 };
 

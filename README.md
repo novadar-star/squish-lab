@@ -24,7 +24,8 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - The "Mochi with wax coat" line under the title opens the squishy or filling picker
 - **Share links**: "Share" makes a link that opens your exact squishy, filling, color and look
 - **Squish counter** with milestone toasts, and a phone-first layout where the controls live in a swipe-up sheet
-- **Full-screen mode**: hide the options panel (button at top right, or press O) and the squishy takes the whole screen
+- **Hide the buttons**: Hide at top right (or press H) leaves only the squishy, handy for filming. Move the mouse or tap and a "Show buttons" button appears. Options (or O) hides just the panel
+- **Rests when you rest**: nothing is redrawn while nothing changes, so an idle page costs no power
 
 No framework and no build step. Plain ES modules, the Web Audio API, and one vendored library: a trimmed copy of [three.js](https://threejs.org) in `vendor/three/` for the 3D.
 
@@ -73,7 +74,7 @@ audio/engine.js ── Web Audio graph: sources → body resonance → body tone
 
 **Why each squishy sounds different:** all sound passes through the squishy's body: a resonant peak and a tone cutoff (the butter block is muffled, the dice cube is bright and hollow). Bodies also add a signature voice and, optionally, a surface crunch of their own that wears independently of the filling.
 
-**How the 3D works:** each body's outline is inflated into a solid, then carved (pores, pads, dice pips, seeds). A press bends the surface in the vertex shader, and beads and seeds follow the same bend. `core/damage.js` remembers where the coat has been broken and `core/coat.js` where the wax is gone; both are small 3D grids the shader reads. `render3d/bench.js` flattens the squished body onto the tray to get its real shadow, and `render3d/loose.js` moves the pieces that broke off (200 at most, the oldest are reused). If a device can't keep up it gives up sharpness first, then shadow quality, background detail and loose pieces (`STEPS` in `render/renderer.js`). The 2D drawing takes over only when 3D can't run at all, and 3D is tried again later. Add `?quality=high` to the address to switch this off, for example for screenshots.
+**How the 3D works:** each body's outline is inflated into a solid, then carved (pores, pads, dice pips, seeds). A press bends the surface in the vertex shader, and beads and seeds follow the same bend. `core/damage.js` remembers where the coat has been broken and `core/coat.js` where the wax is gone; both are small 3D grids the shader reads. `render3d/bench.js` flattens the squished body onto the tray to get its real shadow, and `render3d/loose.js` moves the pieces that broke off (100 at most, the oldest are reused). If a device can't keep up it gives up sharpness first, then shadow quality, background detail and loose pieces (`STEPS` in `render/renderer.js`). The 2D drawing takes over only when 3D can't run at all, and 3D is tried again later. Add `?quality=high` to the address to switch this off, for example for screenshots.
 
 ## Project layout
 
