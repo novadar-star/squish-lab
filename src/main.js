@@ -13,7 +13,7 @@ import { setPortraits } from './render/thumbnail.js';
 import { drawSquishyCards, buildSquishyPicker, buildFillingPicker, buildSwatches, markSelected } from './ui/pickers.js';
 import { bindToggle, bindSegmented } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
-import { renderCameraStatus, renderHands } from './ui/panels.js';
+import { renderCameraStatus, renderGuide, renderHands } from './ui/panels.js';
 import { buzz, hapticsSupported } from './ui/haptics.js';
 import { decodeShare, encodeShare, shareSquishy } from './ui/share.js';
 import { SquishCounter, milestoneMessage } from './ui/counter.js';
@@ -425,18 +425,22 @@ const tracker = new HandTracker({
   overlay: $('camera-overlay'),
   squishy,
   viewport: () => ({ width: renderer.width, height: renderer.height }),
-  onStatus: (msg, isError) => renderCameraStatus($('camera-status'), msg, isError),
+  onStatus: (msg, isError) => { renderCameraStatus($('camera-status'), msg, isError); if (isError) toast(msg, 5000); },
+  onGuide: (guide) => renderGuide($('camera-guide'), guide),
   onHands: (hands) => renderHands(handEls, hands),
 });
 const cameraOn = (on) => {
   $('camera-quick').setAttribute('aria-pressed', String(on));
   $('camera-quick').lastElementChild.textContent = on ? 'Stop hands' : 'Use hands';
 };
-$('camera-quick').addEventListener('click', () => {
-  setPanelOpen(true); // status and grip meters live there
-  $('camera-button').closest('.group').scrollIntoView({ block: 'nearest' });
-  $('camera-button').click();
-});
+$('camera-quick').addEventListener('click', () => $('camera-button').click()); // the camera picture says what to do next
+// get the hand model early: when someone reaches for the button, or once a computer with a camera has had its first squish
+for (const id of ['camera-quick', 'camera-button']) for (const type of ['pointerenter', 'focus', 'pointerdown']) $(id).addEventListener(type, () => inApp || tracker.warm(), { passive: true, once: true });
+$('start').addEventListener('click', () => setTimeout(async () => {
+  if (inApp || navigator.connection?.saveData || !matchMedia('(pointer: fine)').matches) return;
+  const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? [];
+  if (devices.some((d) => d.kind === 'videoinput')) tracker.warm();
+}, 3000), { once: true });
 $('camera-button').addEventListener('click', async () => {
   const button = $('camera-button');
   uiClick(true);
