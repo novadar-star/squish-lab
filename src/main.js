@@ -541,7 +541,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
 });
 
 let last = performance.now();
-let dirty = true, lastFace = '';
+let dirty = true, lastFace = '', drew = false;
+let faceMoved = false, atRest = false, calmFrom = 0, fine = false, fineAt = 0, fineCost = 0;
 const markDirty = () => { dirty = true; };
 ['click', 'input', 'resize'].forEach((type) => window.addEventListener(type, markDirty, { passive: true }));
 REDUCED.addEventListener?.('change', markDirty);
@@ -549,9 +550,14 @@ REDUCED.addEventListener?.('change', markDirty);
 /**
  * Drawing is the expensive part, so nothing is drawn while nothing changes: a squishy at rest costs no power.
  */
-function shouldDraw() {
-  if (dirty || tracker.active || record.active || !squishy.settled || squishy.cracks.length) { dirty = false; return true; }
-  return false;
+function shouldDraw(now) {
+  const settled = squishy.settled && !squishy.cracks.length;
+  if (dirty || tracker.active || record.active || !(settled || (renderer.blurred && squishy.calm))) { dirty = faceMoved = fine = false; calmFrom = now; return true; }
+  if (!renderer.blurred) { const moved = faceMoved; faceMoved = false; return moved; }
+  // slow devices draw softly while things move, then get one sharp picture to rest on
+  if ((fine && settled && atRest && !faceMoved) || now - calmFrom < 400 || now - fineAt < fineCost * 4) return false;
+  fine = true; atRest = settled; faceMoved = false;
+  return true;
 }
 
 function frame(now) {
@@ -564,7 +570,7 @@ function frame(now) {
   if (dt > 0) sound.update(dt);
   squishy.fadeCracks(dt);
 
-  renderer.keepPace(elapsed);
+  renderer.keepPace(elapsed, drew);
   if (renderer.moving) dirty = true;
   const faceAt = (squishy.type.face?.y ?? 0) * squishy.R;
   const watch = hover ?? (touchAt && now - touchAt.t < 2500 ? touchAt.at : null);
@@ -576,10 +582,14 @@ function frame(now) {
   if (mood.takeBounce() && !REDUCED.matches) squishy.jiggle(160);
   for (const event of mood.takeEvents()) onQuirk(event);
   const faceKey = `${expr.eyes}${expr.mouth}${expr.lid.toFixed(2)}${expr.blush.toFixed(2)}${expr.look[0].toFixed(1)}${expr.look[1].toFixed(1)}`;
-  if (faceKey !== lastFace) { lastFace = faceKey; dirty = true; }   // a new expression must draw, even when the body is still
-  if (shouldDraw()) {
+  if (faceKey !== lastFace) { lastFace = faceKey; faceMoved = true; }   // a new expression must draw, even when the body is still
+  drew = shouldDraw(now);
+  if (drew) {
+    const from = performance.now();
+    renderer.fine = fine;
     const look = { toon: settings.look === 'toon', face: settings.face, color: settings.color, still: REDUCED.matches, mood: expr };
     renderer.draw(squishy, look, now / 1000, tracker.active ? tracker.trackedHands : [], accent || '#f2c94c');
+    if (fine) { fineAt = performance.now(); fineCost = fineAt - from; drew = false; } // the sharp picture is allowed to be slow
     const place = renderer.real ? 'bench' : 'paper';
     if (stage.dataset.place !== place) stage.dataset.place = place; // the bench is bright, so the text over it stays dark
   }

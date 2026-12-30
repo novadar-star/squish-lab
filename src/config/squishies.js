@@ -12,9 +12,11 @@
  * size    – how big it is relative to the stage; smaller bodies also sound higher-pitched
  * finish  – surface shine, multiplied with the filling's gloss (powdery mochi < icing)
  * soft    – how deep a finger sinks in, multiplied with the filling's softness
- * jar     – slime only: it sits piled up in a clear tub. { label, ink } for the printed sticker
+ * jar     – slime only: it sits piled up in a clear tub. { label, ink } for the printed sticker; `under` = a second color at the bottom of the tub, `soft` = how gently it blends
  * toppings – slime only: what's pressed into the top (kinds and sizes: render3d/toppings.js)
+ * second  – slime only: another color in it, { color, how }: `layer` fades to it lower down, `swirl` marbles it in, `cap` pours it over the top
  * crown   – extra height drawn above the outline (strawberry leaves), in units of R
+ * peak    – height left above it in its small picker picture, when that needs more than `crown`
  * snd     – the body's sound:
  *   lp            tone cutoff (Hz), duller bodies get lower values
  *   pf, pq, pg    body resonance (peaking filter freq, Q, gain dB)
@@ -71,6 +73,36 @@ export const SQUISHIES = {
     jar: { label: 'Blueberry Glitter', ink: '#1d4f94' },
     toppings: [{ kind: 'chunk', count: 12, gap: 0.27, size: [0.12, 0.16], tints: ['#7fc0ff', '#a9d8ff', '#5aa6f5'], tilt: 0.5 }, { kind: 'pearl', count: 30, gap: 0.13, size: [0.028, 0.048], tints: ['#ffffff', '#d9ecff', '#e3dcff'] }],
     snd: { lp: 8600, pf: 460, pq: 1.4, pg: 3, sqMul: 1.4, layer: 'juice', skin: { name: 'Glitter', rate: 6, fr: [3200, 9400], q: [2, 6], dur: [0.002, 0.009], cl: [2, 6], gap: 0.006, cg: 2.6, wear: 0.0004, min: 0.6 } },
+  }),
+  moon: slime({
+    name: 'Starry night slime', desc: 'candy star snap', color: '#9a7be8', second: { color: '#4f7fe6', how: 'swirl' },
+    jar: { label: 'Starry Night', ink: '#4a2f96', under: '#4f7fe6', soft: 0.5 },
+    toppings: [{ kind: 'moon', spots: [[-0.10, 0.80, 0.62]], size: [0.25, 0.25], tints: ['#ffe07a'], turn: 0.5 }, { kind: 'star', count: 15, gap: 0.27, size: [0.10, 0.14], tints: ['#ffd84f', '#ffe689', '#fff3c4'], tilt: 0.3 }, { kind: 'pearl', count: 46, gap: 0.10, size: [0.020, 0.038], tints: ['#ffffff', '#bfe3ff', '#ffc4ec'] }],
+    snd: { lp: 8800, pf: 480, pq: 1.5, pg: 3, sqMul: 1.2, layer: 'juice', skin: { name: 'Candy star', rate: 4, fr: [3000, 9000], q: [3, 8], dur: [0.004, 0.014], cl: [1, 4], gap: 0.010, cg: 2.8, wear: 0.0004, min: 0.6 } },
+  }),
+  melon: slime({
+    name: 'Watermelon slime', desc: 'juicy cube crunch', color: '#f98a9c', peak: 0.7,
+    jar: { label: 'Watermelon', ink: '#2f6b35', under: '#8fd98a', soft: 0.06 },
+    toppings: [{ kind: 'wedge', spots: [[0.12, 0.86, 0.50]], size: [0.46, 0.46], tints: ['#f2485f'], face: [0.16, 0.22, 0.96] }, { kind: 'chunk', count: 20, gap: 0.24, size: [0.12, 0.16], tints: ['#ffd3da', '#ffb0be', '#fff0f0'], tilt: 0.5 }, { kind: 'crumb', count: 60, gap: 0.09, size: [0.016, 0.026], tints: ['#2b1d1c', '#3a2624', '#fff4f4'] }],
+    snd: { lp: 7800, pf: 400, pq: 1.3, pg: 3, sqMul: 1.6, layer: 'juice', skin: { name: 'Melon', rate: 5, fr: [1800, 6400], q: [1, 3], dur: [0.006, 0.018], cl: [2, 6], gap: 0.008, cg: 2.8, wear: 0.0005, min: 0.55 } },
+  }),
+  glaze: slime({
+    name: 'Sprinkle donut slime', desc: 'glaze and sprinkle snap', color: '#fbd3da', crown: 0.5, peak: 1.2,
+    jar: { label: 'Sprinkle Donut', ink: '#a3376a', under: '#fffaf2', soft: 0.05 },
+    toppings: [{ kind: 'ring', spots: [[0, 0.96, 0.28]], size: [0.70, 0.70], tints: ['#f06bb0'], face: [0.03, 0.87, 0.49] }, { kind: 'pearl', count: 34, gap: 0.12, size: [0.022, 0.036], tints: ['#7ad0ff', '#ffd85e', '#ffffff', '#c79bff'] }],
+    snd: { lp: 7600, pf: 520, pq: 1.6, pg: 4, sqMul: 1, layer: 'sigh', skin: { name: 'Glaze', rate: 5, fr: [3400, 9400], q: [2, 6], dur: [0.003, 0.010], cl: [2, 6], gap: 0.006, cg: 2.6, wear: 0.0005, min: 0.55 } },
+  }),
+  lemon: slime({
+    name: 'Berry lemonade slime', desc: 'fizzy seed crackle', color: '#f2566a', start: 'jelly', second: { color: '#ffc93c', how: 'layer' },
+    jar: { label: 'Berry Lemonade', ink: '#a8323f', under: '#ffcf3a', soft: 0.5 },
+    toppings: [{ kind: 'lemon', count: 5, gap: 0.50, size: [0.19, 0.22], tints: ['#ffe04a'], tilt: 0.5 }, { kind: 'crumb', count: 110, gap: 0.075, size: [0.012, 0.020], tints: ['#fff0b8', '#ffe07a'] }],
+    snd: { lp: 9000, pf: 440, pq: 1.3, pg: 3, sqMul: 1.6, layer: 'juice', skin: { name: 'Fizz', rate: 9, fr: [3600, 9800], q: [2, 7], dur: [0.002, 0.006], cl: [1, 4], gap: 0.008, cg: 2.4, wear: 0, min: 1 } },
+  }),
+  pancake: slime({
+    name: 'Caramel pancake slime', desc: 'caramel top crack', color: '#f8e2b8', peak: 0.5, second: { color: '#b85a14', how: 'cap' },
+    jar: { label: 'Caramel Pancake', ink: '#7c4212' },
+    toppings: [{ kind: 'raspberry', spots: [[-0.16, 0.86, 0.50]], size: [0.15, 0.15], tints: ['#cf2946'] }, { kind: 'blueberry', spots: [[0.14, 0.84, 0.54], [0.02, 0.95, 0.24], [0.24, 0.93, 0.20]], size: [0.11, 0.13], tints: ['#3f4f9e', '#354389'] }, { kind: 'crumb', count: 60, gap: 0.10, size: [0.018, 0.034], tints: ['#e8a552', '#f6d9a0'] }],
+    snd: { lp: 5600, pf: 250, pq: 1.1, pg: 4, sqMul: 1.1, layer: 'sigh', skin: { name: 'Caramel', rate: 4, fr: [2000, 7200], q: [2, 5], dur: [0.004, 0.016], cl: [2, 6], gap: 0.008, cg: 2.8, wear: 0.0006, min: 0.55 } },
   }),
 
   mochi: {
