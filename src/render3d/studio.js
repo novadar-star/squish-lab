@@ -67,7 +67,7 @@ export class Studio {
       uCount: { value: 0 }, uSoft: { value: 1 }, uCrush: { value: 0 }, uHole: { value: 0 },
       uScale: { value: new T.Color(1, 1, 1) }, uGround: { value: new T.Vector4(0, 1, 0, 1) }, uSettle: { value: new T.Vector2() }, uStretch: { value: new T.Vector4(1, 0, 0, 0) }, uBounce: { value: new T.Color('#ffe9ea').multiplyScalar(0.34) }, uTime: { value: 0 },
       uDecal: { value: null }, uFace: { value: null }, uFaceBox: { value: new T.Vector4() },
-      uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 }, uStuff: { value: new T.Vector4() },
+      uLook: { value: new T.Vector4() }, uFill: { value: new T.Vector4() }, uDecalRough: { value: 0.6 }, uStuff: { value: new T.Vector4() }, uSecond: { value: new T.Color() }, uMix: { value: new T.Vector3() },
     };
     this.noDamage = new Uint8Array(DAMAGE_RES ** 3);
     const field = this.damageTexture = new T.Data3DTexture(this.noDamage, DAMAGE_RES, DAMAGE_RES, DAMAGE_RES);
@@ -361,6 +361,8 @@ export class Studio {
     mat.sheenColor.set(shade(color, 18));
     u.uLook.value.set(look.sheen, look.grain, look.pores, look.glow);
     u.uStuff.value.set(...(look.stuff ?? [0.55, 0.35, 0.25, 0.7]));
+    const second = type.second, how = (name) => (second?.how === name ? 1 : 0);
+    u.uSecond.value.set(second?.color ?? '#ffffff'); u.uMix.value.set(how('layer'), how('swirl'), how('cap'));
     u.uFill.value.set(fill.plates ?? 0, fill.gel ?? 0, fill.jelly ?? 0, fill.bits === 'crystals' ? 1 : 0);
     u.uDecalRough.value = { paw: 0.34, donut: 0.16, butter: 0.72, cube: 0.3, bun: 0.5 }[type.deco] ?? mat.roughness;
     u.uHole.value = body.solid.hole;
@@ -420,7 +422,7 @@ export class Studio {
 
   /** Draws a resting squishy into a small canvas: picker cards, the collection, share cards. */
   portrait(canvas, type, filling, { size, dpr, color, expr }) {
-    const reach = this.solid(type.key, type).extent, half = Math.max(reach.x, reach.y + (type.crown ?? 0) * 0.6) * 1.14, px = Math.round(size * dpr);
+    const reach = this.solid(type.key, type).extent, half = Math.max(reach.x, reach.y + (type.peak ?? type.crown ?? 0) * 0.6) * 1.14, px = Math.round(size * dpr);
     // small pictures are drawn at double size, then shrunk, so fine texture stays clean
     const image = this.render({ key: type.key, type, fillingKey: filling.key, filling, color, expr, half, size: px * (px < 700 ? 2 : 1), turn: 0.14 });
     canvas.width = canvas.height = px;
@@ -509,6 +511,7 @@ export class Studio {
       crystal: new T.BoxGeometry(1.6, 1.6, 1.6).rotateX(0.5).rotateY(0.6),
       chunk: softCube(), pearl: new T.SphereGeometry(1, 22, 16), foam: new T.SphereGeometry(1, 10, 7), crumb: new T.SphereGeometry(1, 5, 4).toNonIndexed(),
       slice: disc(0.35), peel: disc(0.1), biscuit: biscuit(), pips: pips(),
+      star: star(), moon: moon(), half: half(), seeds: seeds(), segments: segments(), ring: ring(), icing: ring(true), jimmies: jimmies(), raspberry: raspberry(), crownlet: crownlet(),
       leaf: leaf(), stem: new T.CylinderGeometry(0.026, 0.036, 0.24, 12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.1),
     };
   }
@@ -526,6 +529,8 @@ export class Studio {
       chunk: make({ kind: 'CANDY', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.93 }), pearl: make({ roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
       foam: make({ kind: 'FOAM', roughness: 0.6, clearcoat: 0.12 }), crumb: make({ kind: 'CRUMB', roughness: 0.78 }), slice: make({ kind: 'FRUIT', roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
       peel: make({ kind: 'CRUMB', roughness: 0.85 }), biscuit: make({ kind: 'CRUMB', roughness: 0.78 }), pips: make({ roughness: 0.3 }),
+      star: gummy, moon: gummy, half: make({ kind: 'FRUIT', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 }), seeds: seed, segments: make({ roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }),
+      ring: make({ kind: 'CRUMB', roughness: 0.8 }), icing: make({ roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }), jimmies: seed, raspberry: make({ roughness: 0.25, clearcoat: 0.8, clearcoatRoughness: 0.1 }), crownlet: seed,
       leaf: make({ roughness: 0.5, side: T.DoubleSide }), stem: make({ roughness: 0.55 }),
     };
   }
@@ -652,11 +657,11 @@ function biscuit() {
   return g;
 }
 
-/** Kiwi seeds: a ring of small dark ovals, as one shape. */
-function pips() {
+/** Several small shapes as one. */
+function together(parts) {
   const position = [], normal = [], index = [];
-  for (let n = 0; n < 15; n++) {
-    const s = new T.SphereGeometry(1, 8, 6).scale(0.075, 0.035, 0.5).translate(0.50 + 0.05 * (n % 2), 0, 0.72).rotateZ((n / 15) * TAU), base = position.length / 3;
+  for (const s of parts) {
+    const base = position.length / 3;
     position.push(...s.getAttribute('position').array); normal.push(...s.getAttribute('normal').array);
     for (const i of s.index.array) index.push(i + base);
   }
@@ -666,6 +671,81 @@ function pips() {
   g.setIndex(index);
   return g;
 }
+
+const many = (n, make) => together(Array.from({ length: n }, (_, i) => make(i)));
+
+/** Kiwi seeds: a ring of small dark ovals. */
+const pips = () => many(15, (n) => new T.SphereGeometry(1, 8, 6).scale(0.075, 0.035, 0.5).translate(0.50 + 0.05 * (n % 2), 0, 0.72).rotateZ((n / 15) * TAU));
+
+/** A puffy candy star. */
+function star() {
+  const g = new T.SphereGeometry(1, 40, 20).rotateX(Math.PI / 2), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), k = 0.56 + 0.50 * (0.5 + 0.5 * Math.cos(5 * (Math.atan2(y, x) - Math.PI / 2))) ** 1.4;
+    p.setXYZ(i, x * k, y * k, p.getZ(i) * 0.42);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A puffy crescent moon: a ball drawn out and bent around. */
+function moon() {
+  const g = new T.SphereGeometry(1, 28, 40).rotateZ(Math.PI / 2), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const a = p.getX(i) * 1.9 + Math.PI, r = 0.66 + p.getY(i) * 0.34;
+    p.setXYZ(i, Math.cos(a) * r, Math.sin(a) * r, p.getZ(i) * 0.36);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Half a round slice, its straight edge along x. */
+function half() {
+  const g = disc(0.35), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0);
+  g.computeVertexNormals();
+  return g;
+}
+const seeds = () => many(9, (n) => { const a = n < 6 ? 0.30 + n * 0.51 : 0.62 + (n - 6) * 0.95, r = n < 6 ? 0.70 : 0.38; return new T.SphereGeometry(1, 8, 6).scale(0.055, 0.032, 1).translate(r, 0, 0).rotateZ(a); });
+
+/** The juicy parts of a slice of lemon. */
+const segments = () => many(9, (n) => {
+  const g = new T.SphereGeometry(1, 14, 10), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setXYZ(i, 0.50 + x * 0.36, p.getY(i) * 0.255 * (0.62 + 0.50 * x), p.getZ(i)); }
+  g.computeVertexNormals();
+  return g.rotateZ((n / 9) * TAU);
+});
+
+/** A donut lying flat, or the icing over its top half with a wavy edge. */
+const DOUGH = { big: 0.64, thin: 0.36 };
+function ring(icing = false) {
+  const { big, thin } = DOUGH, U = 72, V = icing ? 20 : 24, pos = [], idx = [];
+  for (let u = 0; u <= U; u++) for (let v = 0; v <= V; v++) {
+    const a = (u / U) * TAU, low = icing ? 0.10 + 0.16 * Math.sin(a * 6) + 0.10 * Math.sin(a * 11 + 1) : 0;
+    const b = icing ? -low + (v / V) * (Math.PI + 2 * low) : (v / V) * TAU, edge = icing ? Math.sin((v / V) * Math.PI) ** 0.35 : 0, r = thin * (icing ? 0.97 + 0.11 * edge : 1);
+    pos.push(Math.cos(a) * (big + r * Math.cos(b)), Math.sin(a) * (big + r * Math.cos(b)), r * Math.sin(b) * 0.92);
+    if (u < U && v < V) { const i = u * (V + 1) + v, j = i + V + 1; idx.push(i, j, i + 1, j, j + 1, i + 1); }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.computeVertexNormals();
+  // the first and last ring are the same place: give them the same normal, so no seam shows
+  const n = g.getAttribute('normal'), join = (i, j) => { const s = [n.getX(i) + n.getX(j), n.getY(i) + n.getY(j), n.getZ(i) + n.getZ(j)], l = Math.hypot(...s) || 1; for (const k of [i, j]) n.setXYZ(k, s[0] / l, s[1] / l, s[2] / l); };
+  for (let v = 0; v <= V; v++) join(v, U * (V + 1) + v);
+  if (!icing) for (let u = 0; u <= U; u++) join(u * (V + 1), u * (V + 1) + V);
+  return g;
+}
+
+/** Sprinkles spread over a donut's icing. */
+const jimmies = () => many(20, (n) => {
+  const b = 0.45 + ((n * 0.618) % 1) * 2.2, r = DOUGH.thin * 1.10;
+  return new T.CapsuleGeometry(0.020, 0.075, 4, 8).rotateZ(n * 1.9).translate(0, 0, r).rotateY(Math.PI / 2 - b).translate(DOUGH.big, 0, 0).rotateZ((n / 20) * TAU + 0.12 * Math.sin(n * 5));
+});
+
+/** A raspberry: small round drupelets around a cone. */
+const raspberry = () => many(34, (n) => { const h = n / 33, a = n * 2.4, r = 0.74 * Math.sqrt(1 - h ** 2.2); return new T.SphereGeometry(0.27, 9, 7).translate(Math.cos(a) * r, Math.sin(a) * r, h * 1.05 - 0.1); });
+
+/** The little crown on a blueberry. */
+const crownlet = () => many(6, (n) => new T.SphereGeometry(1, 8, 6).scale(0.13, 0.09, 0.09).translate(0.24, 0, 0.99).rotateZ((n / 6) * TAU));
 
 /** A strawberry leaf lying along +x: broad, pointed, folded along its rib and drooping at the tip. */
 function leaf() {

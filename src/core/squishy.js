@@ -199,6 +199,13 @@ export class Squishy {
     return true;
   }
 
+  /** True when nothing moves fast enough to notice: nobody is touching it, and it's only healing, or rising the last little bit. */
+  get calm() {
+    for (const c of this.contacts.values()) if (c.held || c.depth > 0.10) return false;
+    if (Math.abs(this.squashVel) > 0.12 || Math.abs(this.stretch.vel) > 0.12) return false;
+    return Math.abs(this.centerVel.x) + Math.abs(this.centerVel.y) < 6 && this.velocity.every((v) => Math.abs(v) < 8);
+  }
+
   get anyHeld() {
     for (const c of this.contacts.values()) if (c.held) return true;
     return false;

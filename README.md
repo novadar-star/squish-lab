@@ -6,7 +6,7 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **The blister label**: the printed card under the squishy carries its name, series number and contents (each part opens its picker), and the same label watermarks every recorded clip
 - **Record**: tap Record, squish, and get a full HD 9:16 clip (1080 × 1920, MP4 where the browser can, WebM otherwise) with the squishy, its specimen label, and a sound strip that prints your crunch as it happens. Post opens the phone's share sheet with the video; Save downloads it. Clips are made and kept on your device only
 
-- **7 slime jars**, heaped over a clear tub with toppings you crunch in: honey cube, milk tea boba, kiwi sorbet, cookie crumble, bubble bath, strawberry milk and blueberry glitter
+- **12 slime jars**, heaped over a clear tub with toppings you crunch in: honey cube, milk tea boba, kiwi sorbet, cookie crumble, bubble bath, strawberry milk, blueberry glitter, starry night, watermelon, a donut on top, berry lemonade and caramel pancake
 - **8 squishies**, each with its own body sound: mochi, butter block, slow-rise bun, donut, cat paw, strawberry, dice cube, heart
 - **6 fillings**, each a different sound recipe: wax coat, floam, sugar scrub, vaseline, jelly, butter slime
 - Any squishy works with any filling. The filling makes the core sound; the body re-voices it and adds its own layer (glaze shatter, crust crackle, squeaks, heartbeat, foam sighing back in)
@@ -16,7 +16,7 @@ A squishy simulator where the sound is the point. Press, knead, or squeeze with 
 - **Slow rise**: dents linger and puff back up slowly, like memory foam. Kneading leaves a trail of finger dents
 - **Small goals**: every pair has one thing to finish, like cracking all the wax off, and the **slime of the day** earns a stamp. Kept on this device only
 - **A sunny kitchen corner**: every squishy sits on a wooden tray on a gingham cloth, with real shadows, window light and one small prop. From six in the evening the lamps come on (`?time=day` or `?time=evening` picks one). You can press it anywhere you see it, the top included, and recorded clips show the kitchen too
-- **Real 3D bodies**: textured and softly lit, and the view moves a little with your pointer. Jelly is see-through, with glitter and small shapes floating inside. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
+- **Real 3D bodies**: textured and softly lit. A slower device draws more softly while things move, then rests on a sharp picture. Jelly is see-through, with glitter and small shapes floating inside. There is a cartoon look too, plus custom colors, optional cute face, haptics on phones
 - **Shuffle**: one tap for a random squishy, filling and color
 - **Pressing reads as pressing**: the body flattens and spreads on its surface, and the art under your finger (pads, seeds, sprinkles, beads, face) is pulled in and compressed
 - **First tap is the first squish**: no blocking start screen; the tap that turns sound on squishes right where you touched

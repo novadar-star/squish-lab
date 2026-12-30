@@ -210,6 +210,8 @@ uniform vec4 uStretch;
 ${NOISE}${SHARED}
 uniform highp sampler3D uPeel;   // 1 where the wax shell is gone
 uniform float uWorn;             // 0 while the shell is whole
+uniform vec3 uSecond;            // another color in the slime
+uniform vec3 uMix;               // how it's mixed in: fading downward, marbled, poured over the top
 uniform vec4 uStuff;             // the fine detail: scale, then how much bubble, strand and grain
 float gHeight, gOcc, gCrack, gFace, gBare, gRough;
 vec2 gLean;
@@ -270,6 +272,17 @@ vec4 decal = vRest.z > -.25 ? texture2D(uDecal, uv) : vec4(0.);
 decal.rgb = painted(decal);
 // skin tone drifts a little, the way real foam and dough do
 body *= .965 + .07 * noise3(vRest * 2.6 + 4.);
+float cap = 0.;
+#ifdef DECO_SLIME
+if (uMix.x + uMix.y + uMix.z > 0.) {
+  float curl = noise3(vRest * vec3(1.5, 2.6, 1.5) + 1.7 * noise3(vRest * 1.6 + 7.)), way = atan(vRest.x, vRest.z);
+  // caramel: poured over the top, with uneven drips
+  cap = uMix.z * smoothstep(-.02, .02, vRest.y - .42 + .11 * sin(way * 5. + 1.) + .07 * sin(way * 11. + .4));
+  body = mix(body, uSecond, max(max(uMix.x * smoothstep(.55, -.25, vRest.y + .10 * (curl - .5)), uMix.y * smoothstep(.47, .60, curl)), cap));
+  body *= 1. - .35 * cap * (1. - smoothstep(.0, .22, vRest.y - .42 + .11 * sin(way * 5. + 1.) + .07 * sin(way * 11. + .4)));   // thicker and darker at its edge
+  gHeight += cap * .045;
+}
+#endif
 // pressed foam deepens in its own color instead of turning grey
 vec3 deep = pow(body, vec3(1.45)) * .92;
 body = mix(body, deep, .55 * smoothstep(0., 1., press));
@@ -287,11 +300,11 @@ gRough = 0.;
 gHeight += (grain * .0013 - pore * .0020 * (.5 + press)) * uLook.y * dry;
 body *= 1. - pore * .10 * uLook.y * dry * (.4 + press);
 {
-  float show = dry * (1. - decal.a * .7) * (1. - .5 * uFill.x);
+  float show = dry * (1. - decal.a * .7) * (1. - .5 * uFill.x) * (1. - .9 * cap);
   gHeight += (strand * .022 + tooth * .014 - bubble * .020) * show;
   body = mix(body, pow(body, vec3(1.7)) * .84, clamp(bubble * .75, 0., 1.) * show);   // light gets lost inside a bubble
   body *= 1. + (strand * .26 + tooth * .22) * show;
-  gRough = (tooth * .5 - strand * .3 + bubble * .15) * show;
+  gRough = (tooth * .5 - strand * .3 + bubble * .15) * show - .45 * cap;
 }
 #ifdef DECO_BUTTER
   // the paper wrapper: crinkled, with a torn top edge
@@ -571,12 +584,13 @@ export const PROP = /* glsl */`
 varying vec3 vAt, vN, vColor;
 varying float vShine;
 uniform float uOwn;       // 1 for props: they would otherwise darken themselves with their own shadow
-uniform vec3 uTint;
+uniform vec3 uTint, uUnder;
+uniform vec2 uSplit;      // the tub's second color: the height where it starts, and how softly it blends
 ${NOISE}${LIT}
 void main() {
   vec3 n = normalize(vN), base = vColor;
 #ifdef TINTED
-  base *= uTint;
+  base *= mix(uUnder, uTint, smoothstep(uSplit.x - uSplit.y, uSplit.x + uSplit.y, vAt.y));
 #endif
   if (dot(n, uEye - vAt) < 0.) n = -n;
 #ifdef WOOD

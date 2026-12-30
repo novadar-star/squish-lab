@@ -125,6 +125,9 @@ export class Renderer {
   }
 
   /** True while still gliding toward a new layout (and right after a resize clears the canvas). */
+  /** True when 3D is drawn below full sharpness to keep up. A picture that stays put can still be sharp: draw it with `fine` on. */
+  get blurred() { return this.real && !this.sharp && !!this.studio && STEPS[this.level].density < 1; }
+
   get moving() {
     if (!this.target || this.cleared) { this.cleared = false; return true; }
     if (this.real && this.studio?.loose.moving) return true;
@@ -207,7 +210,7 @@ export class Renderer {
    * least visible first (see STEPS). Only when 3D is unusable even then does the 2D drawing take over,
    * and 3D gets another try later.
    */
-  keepPace(dt) {
+  keepPace(dt, drew = true) {
     if (document.hidden) return;
     if (this.benched) {
       this.benched.wait -= Math.min(dt, 1);
@@ -216,7 +219,7 @@ export class Renderer {
       this.rest();
       return;
     }
-    if (!this.real || this.insist || this.sharp) return;
+    if (!drew || !this.real || this.insist || this.sharp) return; // a page at rest says nothing about speed
     const pace = this.pace;
     if (pace.wait > 0) { pace.wait -= Math.min(dt, 0.25); return; }
     // one long pause is the browser busy with something else; several in a row are a slow device
@@ -260,7 +263,7 @@ export class Renderer {
       key: type.key, type, fillingKey: filling.key, filling, color: look.color, state: squishy, time,
       expr: look.face && type.face ? (look.mood ?? { eyes: 'open', mouth: 'smile' }) : null, depth: Math.min(1, squishy.totalDepth),
       view: { width, height, center: this.center, unit: this.radius, zoom: this.#stepBack(squishy) },
-      density: this.insist ? this.dpr : this.sharp ? within(width, height, this.dpr, MOST_PIXELS.clip) : within(width, height, this.dpr, MOST_PIXELS.stage) * STEPS[this.level].density,
+      density: this.insist ? this.dpr : this.sharp ? within(width, height, this.dpr, MOST_PIXELS.clip) : within(width, height, this.dpr, MOST_PIXELS.stage) * (this.fine ? 1 : STEPS[this.level].density),
     });
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, 0, 0, width, height);

@@ -20,15 +20,35 @@ function flour(f) {
 /** Slime: soft folds winding up the heap, and its toppings as simple dots. */
 function slime(f) {
   const { ctx, C, Rs, toon } = f;
+  const second = f.type.second, at = (x, y) => [C[0] + x * Rs, C[1] + y * Rs];
+  if (second) {   // the other color: caramel over the top, a lighter base, or a band of it
+    const top = second.how === 'cap', y = top ? -0.22 : second.how === 'layer' ? 0.12 : -0.05;
+    ctx.beginPath(); ctx.moveTo(...at(-1.3, y));
+    for (let i = 0; i < 6; i++) ctx.quadraticCurveTo(...at(-1.08 + i * 0.43, y + (i % 2 ? -0.05 : 0.30)), ...at(-0.87 + i * 0.43, y));
+    if (second.how === 'swirl') { ctx.lineTo(...at(1.3, y + 0.42)); ctx.quadraticCurveTo(...at(0, y + 0.72), ...at(-1.3, y + 0.42)); }
+    else { ctx.lineTo(...at(1.4, top ? -1.6 : 1.6)); ctx.lineTo(...at(-1.4, top ? -1.6 : 1.6)); }
+    ctx.closePath(); ctx.fillStyle = second.color; ctx.fill();
+  }
   ctx.lineCap = 'round'; ctx.lineWidth = lineWidth(f) * (toon ? 1 : 2.2); ctx.strokeStyle = toon ? f.ink() : f.col(-14, 1, 2);
   for (const [y, w] of [[-0.42, 0.55], [-0.08, 0.9], [0.28, 1.0]]) {
     ctx.beginPath(); ctx.moveTo(C[0] - w * Rs, C[1] + (y + 0.16) * Rs);
     ctx.quadraticCurveTo(C[0], C[1] + (y + 0.30) * Rs, C[0] + w * Rs, C[1] + (y - 0.12) * Rs); ctx.stroke();
   }
-  const t = f.type.toppings[0], big = t.size[1] > 0.1;
+  const t = f.type.toppings.find((o) => !o.spots), big = t.size[1] > 0.1;
   for (let i = 0; i < (big ? 7 : 16); i++) {
     const a = i * 2.4, r = 0.62 * Math.sqrt((i + 0.6) / (big ? 7 : 16)), s = Math.max(0.05, t.size[1] * 0.9);
     f.dot(C[0] + Math.cos(a) * r * Rs, C[1] + (Math.sin(a) * r * 0.55 - 0.30) * Rs, s * Rs, t.tints[i % t.tints.length]);
+  }
+  for (const o of f.type.toppings) for (const [x, y] of o.spots ?? []) {
+    const s = o.size[1], [px, py] = at(x * 0.9, -y * 0.62);
+    if (o.kind === 'ring') {
+      ctx.lineWidth = s * 0.62 * Rs; ctx.strokeStyle = o.tints[0]; ctx.beginPath(); ctx.ellipse(px, py + 0.1 * Rs, s * 0.62 * Rs, s * 0.40 * Rs, 0, 0, TAU); ctx.stroke();
+      for (let i = 0; i < 14; i++) f.dot(px + Math.cos(i * 0.9) * s * (0.52 + 0.2 * (i % 2)) * Rs, py + (0.1 + Math.sin(i * 0.9) * s * (0.32 + 0.16 * (i % 2))) * Rs, 0.028 * Rs, FIXED.sprinkles[i % FIXED.sprinkles.length]);
+    } else if (o.kind === 'wedge') {
+      for (const [k, color] of [[1, '#3f9a45'], [0.88, '#eaf7d2'], [0.78, o.tints[0]]]) { ctx.beginPath(); ctx.arc(px, py + 0.2 * Rs, s * k * Rs, Math.PI, 0); ctx.closePath(); ctx.fillStyle = color; ctx.fill(); }
+    } else if (o.kind === 'moon') {
+      ctx.lineCap = 'round'; ctx.lineWidth = s * 0.5 * Rs; ctx.strokeStyle = o.tints[0]; ctx.beginPath(); ctx.arc(px, py, s * 0.7 * Rs, 0.9, 4.2); ctx.stroke();
+    } else f.dot(px, py, s * 0.9 * Rs, o.tints[0]);
   }
 }
 
